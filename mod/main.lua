@@ -14,7 +14,8 @@ local MOSES = {x = -6444.6, y = 3276.8, z = 4.5}   -- between the Moses marker a
 local MOSES_REACH = 45                        -- m
 local ROLL = 1.5                              -- m/s: the garage wants a car that rolls in slowly
 
--- Lock states, as GTA V numbers them. Not confirmed for GTA VI, so every change is logged with the state before it.
+-- Lock states, as GTA V numbers them. 3 and 7 are confirmed in GTA VI (2026-12-17), the others are not, so every
+-- change is logged with the state before it.
 local OPEN, BREAKABLE = 1, 7
 local REFUSES = {[3] = true, [10] = true}     -- locked for the player; cannot be entered
 

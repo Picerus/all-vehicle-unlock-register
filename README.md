@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.1.0 passes its offline tests but has not been confirmed in game yet. Back up your saves first.
+> Version 1.1.0: the unlock works in game (VODKA, ViceHook 0.9.1, 2026-12-17). The push into Moses' garage is not confirmed in game yet. Back up your saves first.
 
 ## Install
 
@@ -30,7 +30,7 @@ If the vehicle ends up in the wrong place, use "Undo the last push" and change t
 
 - Registration has to be unlocked in the story, and you still need a free garage space. The game may still refuse some vehicles.
 - Some mission cars are locked on purpose. Turn the automatic unlock off if a mission misbehaves.
-- The lock state numbers are GTA V's. `ViceHook.log` gets a line for every change: include it in a bug report.
+- Lock states 3 (refuses the player) and 7 (can be broken into) are confirmed in game. The others are GTA V's numbers. `ViceHook.log` gets a line for every change: include it in a bug report.
 
 ## Po polsku
 
