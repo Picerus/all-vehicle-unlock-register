@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-17)
+
+- Lock test: step through the lock states on one car to find the one with the slim jim and the wires. The mod keeps it.
+- The marshall gets that lock too.
+- Logs the lock states of cars you walk past.
+
 ## 1.3.0 (2026-12-17)
 
 - Unblocked cars are set to be hotwired, with no key cloner.

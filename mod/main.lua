@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.3.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.4.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -16,28 +16,36 @@ local ROLL = 1.5                              -- m/s: the garage wants a car tha
 
 -- Lock states, as GTA V numbers them. 3 and 7 are confirmed in GTA VI (2026-12-17), the others are not, so every
 -- change is logged with the state before it.
-local OPEN, BREAKABLE = 1, 7
+-- State 7 looks like "smash the window, then clone the key" (the marshall has it from the start, 2026-12-17). Which
+-- state offers the slim jim and the wires is found in game: the lock test steps through STATES on one car.
+local OPEN = 1
+local STATES = {5, 20, 2, 8, 9, 6, 4, 7}
+local ALSO = {marshall = {[7] = true}}        -- keyless from the start, but meant to be picked too
 local REFUSES = {[3] = true, [10] = true}     -- locked for the player; cannot be entered
 
 -- ---- settings ----------------------------------------------------------------------------------------------
 
 local LANGS = {"English", "Polski"}
 local KEYS = {"PAGEUP", "PAGEDOWN", "DELETE", "F11", "F12", "NUMPAD7", "NUMPAD9"}
-local cfg = {lang = 1, auto = true, push = 6, unlock_key = "PAGEDOWN", moses_key = "PAGEUP"}
+local cfg = {lang = 1, auto = true, state = 5, test = false, push = 6, unlock_key = "PAGEDOWN", moses_key = "PAGEUP"}
 
 local function indexOf(list, v) for i, x in ipairs(list) do if x == v then return i end end end
 for line in (vh.read_file(FILE) or ""):gmatch("[^\r\n]+") do
   local k, v = line:match("^([%w_]+)=(.-)%s*$")
   if k == "lang" then cfg.lang = v == "pl" and 2 or 1
   elseif k == "auto" then cfg.auto = v == "1"
+  elseif k == "test" then cfg.test = v == "1"
+  elseif k == "state" then
+    local n = math.tointeger(tonumber(v))
+    if n and indexOf(STATES, n) then cfg.state = n end
   elseif k == "push" then
     local n = math.tointeger(tonumber(v))
     if n and n >= 3 and n <= 14 then cfg.push = n end
   elseif (k == "unlock_key" or k == "moses_key") and indexOf(KEYS, v) then cfg[k] = v end
 end
 local function save()
-  vh.write_file(FILE, string.format("lang=%s\nauto=%d\npush=%d\nunlock_key=%s\nmoses_key=%s\n",
-    cfg.lang == 2 and "pl" or "en", cfg.auto and 1 or 0, cfg.push, cfg.unlock_key, cfg.moses_key))
+  vh.write_file(FILE, string.format("lang=%s\nauto=%d\ntest=%d\nstate=%d\npush=%d\nunlock_key=%s\nmoses_key=%s\n",
+    cfg.lang == 2 and "pl" or "en", cfg.auto and 1 or 0, cfg.test and 1 or 0, cfg.state, cfg.push, cfg.unlock_key, cfg.moses_key))
 end
 
 local TEXT = {
@@ -47,6 +55,9 @@ local TEXT = {
   marked = {"Marked as stolen", "Oznaczono jako kradziony"},
   undo = {"Undo the last push", "Cofnij ostatnie wepchnięcie"},
   auto = {"Unlock unstealable cars by itself", "Samo odblokowuj auta nie do ukradzenia"},
+  test = {"Lock test: the unlock key tries the next lock", "Test zamka: klawisz odblokowania próbuje kolejny zamek"},
+  trying = {"Lock %d. Pull the handle: is there a slim jim? If so, stop here. If not, press again",
+    "Zamek nr %d. Złap za klamkę: jest wytrych? Jeśli tak, zostaw. Jeśli nie, naciśnij jeszcze raz"},
   dist = {"Push distance", "Odległość wepchnięcia"},
   ukey = {"Key: unlock", "Klawisz: odblokuj"},
   mkey = {"Key: Moses' garage", "Klawisz: garaż Mosesa"},
@@ -77,7 +88,6 @@ local N = vh.native
 local LOCKED_FOR_PED = "VEHICLE::_0x88EA2F09E464074E"
 local NEEDS_HOTWIRE = "VEHICLE::_0xE0EF4FFB6A7C23C7"    -- powertrain flag 13
 local FORCE_LOCKED = "VEHICLE::_0xEF7185CF3B34C7C6"     -- powertrain flag 12: refuses even the owner
-local HOTWIRED = "_UNNAMED::_0xE645C63385285F13"        -- SET_VEHICLE_NEEDS_TO_BE_HOTWIRED
 local IS_KEY_LOCKED = "TASK::_0x4ED3FB8C7EAA94AF"       -- flag 12 or 13
 local HAS_FLAG_19 = "_UNNAMED::_0xD7975CEE62DF45D9"
 local function me() return N("PLAYER::PLAYER_PED_ID") end
@@ -119,12 +129,10 @@ local function allowPlayer(v)
   N("VEHICLE::SET_DONT_ALLOW_PLAYER_TO_ENTER_VEHICLE_IF_LOCKED_FOR_PLAYER", v, false)
 end
 
--- Started with the wires, not with a key cloner. NEEDS_HOTWIRE is the flag lock states 5 and 7 set. Whether these are
--- all a keyless car needs is not confirmed: describe() logs them, and parts.txt lists the car's parts to compare.
-local function hotwirable(v)
+-- The flags an earlier lock state left behind, cleared: the next SET_VEHICLE_DOORS_LOCKED sets what its state needs.
+local function cleanFlags(v)
   N(FORCE_LOCKED, v, false)
-  N(NEEDS_HOTWIRE, v, true)
-  N(HOTWIRED, v, true)
+  N(NEEDS_HOTWIRE, v, false)
 end
 
 local freed = {}   -- cars this mod unblocked and the player hasn't driven yet
@@ -136,11 +144,11 @@ end
 local function setLock(v, state, why)
   local was = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   allowPlayer(v)
+  cleanFlags(v)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", v, state)
-  if state == BREAKABLE then hotwirable(v) end
   free(v)
-  vh.log(string.format("%s: %s lock state %d -> %d (now %d)", why, nameOf(v), was, state,
-    N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)))
+  vh.log(string.format("%s: %s lock state %d -> %d (now %d), keys %s", why, nameOf(v), was, state,
+    N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v), tostring(N(IS_KEY_LOCKED, v))))
   return was
 end
 
@@ -205,10 +213,22 @@ local function startEngine(p)
   vh.log("engine started by key: " .. nameOf(v) .. ", keys " .. tostring(N(IS_KEY_LOCKED, v)))
   N(FORCE_LOCKED, v, false)
   N(NEEDS_HOTWIRE, v, false)
-  N(HOTWIRED, v, false)
   N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
   N("VEHICLE::SET_VEHICLE_ENGINE_ON", v, true, true, false)
   vh.notify(T"engine")
+end
+
+-- The lock test: each press on the same car gives it the next state. The last one tried is the one the mod uses.
+local function tryNext(v, how, now)
+  if last == v and now - lastAt < 5 * NEXT_PRESS then
+    cfg.state = STATES[(indexOf(STATES, cfg.state) or 0) % #STATES + 1]
+    save()
+  end
+  last, lastAt = v, now
+  describe(v, how)
+  setLock(v, cfg.state, "lock test")
+  kept = nil   -- what the game itself does with this state is part of the answer
+  vh.notify(string.format(T"trying", cfg.state))
 end
 
 local function unlock()
@@ -218,12 +238,13 @@ local function unlock()
   local v, how = closest(p, KEY_REACH)
   if not v then return vh.notify(T"nocar") end
   local now = vh.ticks()
+  if cfg.test then return tryNext(v, how, now) end
   step = last ~= nil and last == v and now - lastAt < NEXT_PRESS and step + 1 or 1
   last, lastAt = v, now
   describe(v, how)
   if step == 1 then
-    local was = setLock(v, BREAKABLE, "press 1")
-    if was > OPEN then keep(v, BREAKABLE, was) end
+    local was = setLock(v, cfg.state, "press 1")
+    if was > OPEN then keep(v, cfg.state, was) end
     return vh.notify(T"breakable")
   end
   N("VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER", v, nil, 0)
@@ -244,9 +265,24 @@ local function holdState(now)
   -- Breaking in opens the car: only a state that refuses the player again is put right.
   if is == kept.state or not (REFUSES[is] or is == kept.was) then return end
   kept.times = kept.times + 1
+  cleanFlags(kept.v)
   if kept.times == 1 then vh.log("the game took the lock back to " .. is .. ": holding it at " .. kept.state) end
   allowPlayer(kept.v)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", kept.v, kept.state)
+end
+
+-- Lock states of the cars the player walks past, once per model and state: what ordinary cars have.
+local seen, seenCount = {}, 0
+local function survey(v, state)
+  local key = nameOf(v) .. " " .. state
+  if seen[key] or seenCount >= 80 then return end
+  seen[key], seenCount = true, seenCount + 1
+  vh.log(string.format("seen: %s lock %d, keys %s, flag19 %s", nameOf(v), state, tostring(N(IS_KEY_LOCKED, v)),
+    tostring(N(HAS_FLAG_19, v))))
+end
+local function refuses(v, state)
+  local also = ALSO[nameOf(v)]
+  return REFUSES[state] or (also ~= nil and also[state] and cfg.state ~= state)
 end
 
 -- By itself: only cars in a state that refuses the player. An ordinary locked or open car is never touched.
@@ -264,11 +300,13 @@ vh.on_frame(function()
   if now < nextCheck then return end
   nextCheck = now + CHECK_EVERY
   holdState(now)
-  if not cfg.auto then return end
   local v = closest(p, AUTO_REACH, 2)
-  if v and REFUSES[N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)] then
-    local was = setLock(v, BREAKABLE, "by itself")
-    if not (kept and kept.v == v) then keep(v, BREAKABLE, was) end
+  if not v then return end
+  local state = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
+  survey(v, state)
+  if cfg.auto and refuses(v, state) and not (cfg.test and last == v) then
+    local was = setLock(v, cfg.state, "by itself")
+    if not (kept and kept.v == v) then keep(v, cfg.state, was) end
   end
 end)
 
@@ -334,6 +372,7 @@ local function build()
   page:action(T"mark", markMine)
   page:action(T"undo", undo)
   page:toggle(T"auto", cfg.auto, function(on) cfg.auto, kept = on, nil save() end)
+  page:toggle(T"test", cfg.test, function(on) cfg.test, last = on, nil save() end)
   page:choice(T"dist", DIST, cfg.push - 2, function(i) cfg.push = i + 2 save() end)
   page:choice(T"ukey", KEYS, indexOf(KEYS, cfg.unlock_key), function(i) cfg.unlock_key = KEYS[i] save() bind() end)
   page:choice(T"mkey", KEYS, indexOf(KEYS, cfg.moses_key), function(i) cfg.moses_key = KEYS[i] save() bind() end)

@@ -16,23 +16,33 @@ fake.version = "0.9.1"
 fake.load("mod")
 local v = fake.vehicle(5, {x = 2, y = 0, z = 0}); world[1] = v
 for _, s in ipairs({0, 1, 2, 7}) do v.lock = s fake.frame(40) check("lock state " .. s .. " is left alone", v.lock == s) end
-for _, s in ipairs({3, 10}) do v.lock = s fake.frame(40) check("state " .. s .. " becomes breakable", v.lock == 7) end
+for _, s in ipairs({3, 10}) do v.lock = s fake.frame(40) check("state " .. s .. " becomes breakable", v.lock == 5) end
 fake.select(P, "Unlock unstealable cars by itself"); v.lock = 10; fake.frame(40); check("automatic off", v.lock == 10)
-v.lock = 2; fake.press("PAGEDOWN"); check("first press: breakable, not open", v.lock == 7)
-fake.frame(40); check("the game's old state is not put back", v.lock == 7)
-v.lock = 2; fake.frame(40); check("a script that locks it again loses", v.lock == 7)
+v.lock = 2; fake.press("PAGEDOWN"); check("first press: breakable, not open", v.lock == 5)
+fake.frame(40); check("the game's old state is not put back", v.lock == 5)
+v.lock = 2; fake.frame(40); check("a script that locks it again loses", v.lock == 5)
 v.lock = 1; fake.frame(40); check("a break-in is left open", v.lock == 1)
 fake.press("PAGEDOWN"); check("second press: open", v.lock == 1)
 check("not seated by two presses", #fake.called("PED::SET_PED_INTO_VEHICLE") == 0)
+-- the lock test
+local TEST = "Lock test: the unlock key tries the next lock"
+fake.frame(2000); fake.select(P, TEST); v.lock = 3
+fake.press("PAGEDOWN"); check("test: starts with the state in use", v.lock == 5)
+fake.press("PAGEDOWN"); check("test: the next press tries the next", v.lock == 20 and fake.last_note():find("Lock 20"))
+check("the last one tried is saved", fake.files["settings.txt"]:find("state=20"))
+fake.select(P, "Unlock unstealable cars by itself"); fake.select(P, TEST); v.lock = 3; fake.frame(40); check("and used from then on", v.lock == 20); fake.select(P, "Unlock unstealable cars by itself")
+fake.files["settings.txt"] = fake.files["settings.txt"]:gsub("state=%d+", "state=5"); fake.reload()
+fake.models[77] = {name = "marshall", kind = "vehicle"}
+local mt = fake.vehicle(77, {x = 1, y = 0, z = 0}); mt.lock = 7; world = {mt}
+fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("the marshall gets the pickable lock too", mt.lock == 5)
+fake.select(P, "Unlock unstealable cars by itself"); world = {v}
 -- a track car: the search doesn't see it, the door handle does
 world = {}; local t = fake.vehicle(9, {x = -2, y = 0, z = 0}); t.lock = 10
 fake.press("PAGEDOWN"); check("unseen car: told to pull the handle", fake.last_note():find("handle"))
 n["PED::GET_VEHICLE_PED_IS_ENTERING"] = function() return t end
 fake.frame(1); n["PED::GET_VEHICLE_PED_IS_ENTERING"] = nil
-fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("handle pulled: unblocked by itself", t.lock == 7)
+fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("handle pulled: unblocked by itself", t.lock == 5)
 fake.press("PAGEDOWN"); fake.press("PAGEDOWN"); check("its door opens", t.lock == 1 and fake.player_vehicle == nil)
-local hot = fake.called("VEHICLE::_0xE0EF4FFB6A7C23C7")
-check("an unblocked car is set to be hotwired", #hot > 0 and hot[#hot].args[1] == t and hot[#hot].args[2] == true)
 check("its parts are listed", fake.files["parts.txt"])
 fake.press("PAGEDOWN"); check("third press: seated", fake.player_vehicle == t)
 check("not stolen before it is driven", not t.stolen)
