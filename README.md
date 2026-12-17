@@ -9,7 +9,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 
 ## Install
 
-Unzip the release into the `mods` folder, next to `ViceMenu.asi`. You should get `scripts\all-vehicle-unlock-register\main.lua`.
+Download this repository (Code > Download ZIP). Copy the two files from its `mod` folder to `scripts\all-vehicle-unlock-register\` in your `mods` folder, next to `ViceMenu.asi`.
 Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 ## Use
