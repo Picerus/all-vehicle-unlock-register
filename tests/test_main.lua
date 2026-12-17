@@ -1,0 +1,34 @@
+-- Offline tests against ViceHook 0.9.1's stand-in game. Run from the repo's root: lua tests/test_main.lua
+local fake = dofile("tools/fake-game.lua")
+local P, pass = "All Vehicle Unlock & Register", 0
+local function check(w, ok) if not ok then error("FAIL " .. w, 2) end pass = pass + 1 print("ok  " .. w) end
+local world, n = {}, fake.natives
+n["VEHICLE::GET_CLOSEST_VEHICLE"] = function(at, r) for _, v in ipairs(world) do
+  if (at.x-v.pos.x)^2 + (at.y-v.pos.y)^2 <= r*r then return v end end end
+n["VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS"] = function(v) return v.lock end
+n["VEHICLE::SET_VEHICLE_DOORS_LOCKED"] = function(v, s) v.lock = s end
+n["VEHICLE::GET_DRIVER_OF_VEHICLE"] = function(v) return fake.player_vehicle == v and fake.player or nil end
+n["ENTITY::GET_ENTITY_SPEED"] = function(v) return v.speed or 0.0 end
+fake.version = "0.9.1"
+fake.load("mod")
+local v = fake.vehicle(5, {x = 2, y = 0, z = 0}); world[1] = v
+for _, s in ipairs({0, 1, 2, 7}) do v.lock = s fake.frame(40) check("lock state " .. s .. " is left alone", v.lock == s) end
+for _, s in ipairs({3, 10}) do v.lock = s fake.frame(40) check("state " .. s .. " becomes breakable", v.lock == 7) end
+fake.select(P, "Unlock unstealable cars by itself"); v.lock = 10; fake.frame(40); check("automatic off", v.lock == 10)
+v.lock = 2; fake.press("PAGEDOWN"); check("first press: breakable, not open", v.lock == 7)
+fake.press("PAGEDOWN"); check("second press: open", v.lock == 1)
+check("never hotwires for you", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 0)
+check("never seats you", #fake.called("PED::SET_PED_INTO_VEHICLE") == 0)
+fake.press("PAGEUP"); check("on foot: no push", fake.last_note():find("Drive"))
+fake.enter(v); fake.press("PAGEDOWN"); check("in a car: no unlock", fake.last_note():find("Get out"))
+fake.press("PAGEUP"); check("far from Moses: no push", fake.last_note():find("only works") and v.pos.x == 2)
+v.pos = {x = -6438, y = 3280, z = 4.5}; v.speed = 9.0; fake.press("PAGEUP"); check("moving: no push", v.pos.x == -6438)
+v.speed = 0.0; v.heading = math.pi / 2; fake.press("PAGEUP")
+check("pushed 6 m the way it faces", math.abs(v.pos.x + 6444) < 0.01 and math.abs(v.pos.y - 3280) < 0.01)
+check("rolls in slowly", fake.called("VEHICLE::SET_VEHICLE_FORWARD_SPEED")[1].args[2] == 1.5)
+fake.select(P, "Undo the last push"); check("undo", v.pos.x == -6438)
+fake.select(P, "Push distance"); fake.press("PAGEUP"); check("distance setting", math.abs(v.pos.x + 6445) < 0.01)
+fake.select(P, "Language"); check("Polish menu", fake.item(P, "Odblokuj auto obok mnie"))
+fake.reload(); check("settings kept", fake.item(P, "Samo odblokowuj auta nie do ukradzenia").on == false)
+fake.select(P, "Klawisz: garaż Mosesa"); check("same key: said so, unlock still works", fake.last_note():find("takie same"))
+print("PASS " .. pass)
