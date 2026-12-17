@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 (2026-12-17)
+
+- Back to lock 7 for unblocked cars: with 2 the handle only rattled.
+- `AVURKeyless.asi`: unblocked keyless cars become ordinary ones, so that they offer the slim jim and the wires.
+- `trace.txt`, near Moses: the car's numbers for ViceHook's `trace find`.
+
 ## 1.6.0 (2026-12-17)
 
 - Unblocked cars get the lock an ordinary parked car had (2), not an open one. Page Down has four steps.

@@ -5,18 +5,19 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.6.0: stealing refused cars and starting the engine work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Known problem: Moses still refuses to paint or register some types, such as the monster truck, even once they are inside. Being tried: the slim jim and the wires for every unblocked car. Back up your saves first.
+> Version 1.7.0: stealing refused cars and starting the engine work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Not tried in game yet: `AVURKeyless.asi`. Known problem: Moses still refuses to paint or register some types, such as the monster truck, even once they are inside. Back up your saves first.
 
 ## Install
 
 Download this repository (Code > Download ZIP). Copy the two files from its `mod` folder to `scripts\all-vehicle-unlock-register\` in your `mods` folder, next to `ViceMenu.asi`.
+Copy `AVURKeyless.asi` into the `mods` folder itself, beside `ViceMenu.asi`. It is optional: it turns unblocked keyless cars into ordinary ones, for the slim jim and the wires instead of the key cloner. It only works with game build 1.0.2.1 and leaves other builds alone.
 Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 ## Use
 
 | Key | What it does |
 |---|---|
-| Page Down | On foot, next to a car. Each press within 30 seconds goes one step further: an ordinary lock to break, a window to smash, an open door, you in the seat. At the wheel: starts the engine. |
+| Page Down | On foot, next to a car. Each press within 30 seconds goes one step further: a lock to break, an open door, you in the seat. At the wheel: starts the engine. |
 | Page Up | In a vehicle, stopped in front of Moses' shutter and facing it: pushes it 6 m forward, into the garage. A long vehicle may need a second press. It also allows the vehicle to be painted. |
 
 If the mod says it finds no vehicle, pull the door handle first (F), then press Page Down: the mod remembers that car for 30 seconds.
@@ -40,7 +41,7 @@ If Moses says the vehicle has no heat, the game doesn't count it as stolen. The 
 
 Mod do trybu fabularnego offline. Wymaga ViceHook 0.9.0 lub nowszego. Przed pierwszym użyciem zrób kopię zapisów.
 
-- **Page Down** (pieszo, obok auta): kolejne naciśnięcia: zwykły zamek do włamania, szyba do zbicia, otwarte drzwi, miejsce za kierownicą. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
+- **Page Down** (pieszo, obok auta): kolejne naciśnięcia: zamek do włamania, otwarte drzwi, miejsce za kierownicą. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
 - **Page Up** (w pojeździe, na postoju przodem do bramy Mosesa): wpycha pojazd 6 m do przodu, do garażu. Potem przemaluj i zarejestruj normalnie.
 
 Jeśli Moses pisze, że pojazd nie ma „heat”, wybierz w menu „Oznacz mój pojazd jako kradziony”. Nie używaj tego na już zarejestrowanym aucie.
@@ -49,6 +50,6 @@ Język, klawisze i odległość zmienisz w ViceMenu (F4) > Lua mods.
 
 ## Develop
 
-`lua tests/test_main.lua` (Lua 5.4) runs the tests. `tools/package.ps1` makes the zip.
+`lua tests/test_main.lua` (Lua 5.4) runs the tests. `tools/package.ps1` makes the zip. `sh plugin/build.sh` builds the plugin (`pip install ziglang`).
 
 MIT licence. `tools/` comes from ViceHook, see `NOTICE.md`.

@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.6.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.7.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -16,11 +16,10 @@ local ROLL = 1.5                              -- m/s: the garage wants a car tha
 
 -- Lock states, as GTA V numbers them. 3 and 7 are confirmed in GTA VI (2026-12-17), the others are not, so every
 -- change is logged with the state before it.
--- Seen in game (2026-12-17): 7 is "smash the window", with the key cloner (the marshall has it from the start); an
--- ordinary parked sultan had 2; 9 opens like an unlocked car. Whether 2 gives the slim jim and the wires to any car is
--- being tried.
-local OPEN, PICK, SMASH = 1, 2, 7
-local ALSO = {marshall = {[7] = true}}        -- keyless from the start, but meant to be picked too
+-- Seen in game (2026-12-17): 7 can be broken into; with 2 the player only pulls the handle; 9 opens like an unlocked
+-- car. How a car in 7 is broken into and started depends on whether it is keyless: AVURKeyless.asi turns that off.
+local OPEN, BREAKABLE = 1, 7
+local ALSO = {marshall = true}                -- not refused, but keyless: meant to be picked too
 local REFUSES = {[3] = true, [10] = true}     -- locked for the player; cannot be entered
 
 -- ---- settings ----------------------------------------------------------------------------------------------
@@ -58,11 +57,10 @@ local TEXT = {
   onfoot = {"Get out first", "Najpierw wysiądź"},
   nocar = {"No vehicle found. Pull its door handle first, then press again",
     "Nie widzę pojazdu. Najpierw złap za klamkę, potem naciśnij jeszcze raz"},
-  breakable = {"1/4 Ordinary lock. Pull the handle and break in. If it refuses, press again",
-    "1/4 Zwykły zamek. Złap za klamkę i włam się. Jeśli nie puszcza, naciśnij jeszcze raz"},
-  smash = {"2/4 Smash the window. If it refuses, press again", "2/4 Zbij szybę. Jeśli nie puszcza, naciśnij jeszcze raz"},
-  open = {"3/4 Door open, get in. If it refuses, press again", "3/4 Drzwi otwarte, wsiadaj. Jeśli nie puszcza, naciśnij jeszcze raz"},
-  seated = {"4/4 You're in", "4/4 Siedzisz w środku"},
+  breakable = {"1/3 Unblocked. Pull the handle and break in. If it refuses, press again",
+    "1/3 Odblokowane. Złap za klamkę i włam się. Jeśli nie puszcza, naciśnij jeszcze raz"},
+  open = {"2/3 Door open, get in. If it refuses, press again", "2/3 Drzwi otwarte, wsiadaj. Jeśli nie puszcza, naciśnij jeszcze raz"},
+  seated = {"3/3 You're in", "3/3 Siedzisz w środku"},
   engine = {"Engine started without a key", "Silnik odpalony bez klucza"},
   taken = {"Someone is at the wheel", "Ktoś siedzi za kierownicą"},
   getin = {"Drive the vehicle first", "Najpierw siądź za kierownicą"},
@@ -82,15 +80,16 @@ local LOCKED_FOR_PED = "VEHICLE::_0x88EA2F09E464074E"
 local NEEDS_HOTWIRE = "VEHICLE::_0xE0EF4FFB6A7C23C7"    -- powertrain flag 13
 local FORCE_LOCKED = "VEHICLE::_0xEF7185CF3B34C7C6"     -- powertrain flag 12: refuses even the owner
 local IS_KEY_LOCKED = "TASK::_0x4ED3FB8C7EAA94AF"       -- flag 12 or 13
+local CURRENT_ITEM = "_UNNAMED::_0xDE8970004F3DF5DE"    -- the car's key in the item catalogue
 local CAN_RESPRAY = "_UNNAMED::_0x83EC5DAEB55542D8"                          -- SET_CAN_RESPRAY_VEHICLE: scripts turn it off for some cars
-local HAS_FLAG_19 = "_UNNAMED::_0xD7975CEE62DF45D9"
+local KEYLESS = "_UNNAMED::_0xD7975CEE62DF45D9"
 local function me() return N("PLAYER::PLAYER_PED_ID") end
 local function using(p) return N("PED::GET_VEHICLE_PED_IS_USING", p, false) end
 local function coords(e) return N("ENTITY::GET_ENTITY_COORDS", e, true) end
 local function sitting(p) return N("PED::IS_PED_SITTING_IN_ANY_VEHICLE", p) end
 local function exists(e) return e ~= nil and N("ENTITY::DOES_ENTITY_EXIST", e) end
-local function near(p, v, reach)
-  local a, b = coords(p), coords(v)
+local function near(p, v, reach)   -- V: an entity or a place
+  local a, b = coords(p), type(v) == "table" and v.x and v or coords(v)
   return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2 <= reach * reach
 end
 
@@ -129,17 +128,28 @@ local function cleanFlags(v)
   N(NEEDS_HOTWIRE, v, false)
 end
 
+-- Asks AVURKeyless.asi to make a keyless car an ordinary one: it reads the entity's two cells from the file.
+local function ordinaryKey(v)
+  if not N(KEYLESS, v) then return end
+  local a, b = tostring(v):match("(%x+):(%x+)")
+  if a then vh.write_file("keyless.txt", a .. " " .. b .. "\n") end
+end
+
 local freed = {}   -- cars this mod unblocked and the player hasn't driven yet
+local function isFreed(v)
+  for _, o in ipairs(freed) do if o == v then return true end end
+  return false
+end
 local function free(v)
-  for _, o in ipairs(freed) do if o == v then return end end
-  freed[#freed + 1] = v
+  if not isFreed(v) then freed[#freed + 1] = v end
 end
 
 local function setLock(v, state, why)
   local was = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   allowPlayer(v)
-  cleanFlags(v)
+  if state == OPEN then cleanFlags(v) end
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", v, state)
+  if state == BREAKABLE then ordinaryKey(v) end
   free(v)
   vh.log(string.format("%s: %s lock state %d -> %d (now %d), keys %s", why, nameOf(v), was, state,
     N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v), tostring(N(IS_KEY_LOCKED, v))))
@@ -188,11 +198,11 @@ local function describe(v, how)
   local doors = {}
   for d = 0, 3 do doors[#doors + 1] = N("VEHICLE::GET_VEHICLE_INDIVIDUAL_DOOR_LOCK_STATUS", v, d) end
   local b = function(x) return x and 1 or 0 end
-  vh.log(string.format("car %s (0x%X) found by %s: lock %d, doors %s, driver %d, script-owned %d, driveable %d, refused %d, keys %d, flag19 %d",
+  vh.log(string.format("car %s (0x%X) found by %s: lock %d, doors %s, driver %d, script-owned %d, driveable %d, refused %d, keys %d, keyless %d",
     nameOf(v), vh.model_key(v), how, N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v), table.concat(doors, "/"),
     b(N("VEHICLE::GET_DRIVER_OF_VEHICLE", v)), b(N("ENTITY::IS_ENTITY_A_MISSION_ENTITY", v)),
     b(N("VEHICLE::IS_VEHICLE_DRIVEABLE", v, false, false)), b(N("PED::IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE", p)),
-    b(N(IS_KEY_LOCKED, v)), b(N(HAS_FLAG_19, v))))
+    b(N(IS_KEY_LOCKED, v)), b(N(KEYLESS, v))))
   listParts(v)
 end
 
@@ -226,19 +236,15 @@ local function unlock()
   last, lastAt = v, now
   describe(v, how)
   if step == 1 then
-    local was = setLock(v, PICK, "press 1")
-    if was > OPEN then keep(v, PICK, was) end
+    local was = setLock(v, BREAKABLE, "press 1")
+    if was > OPEN then keep(v, BREAKABLE, was) end
     return vh.notify(T"breakable")
-  elseif step == 2 then
-    setLock(v, SMASH, "press 2")
-    keep(v, SMASH)
-    return vh.notify(T"smash")
   end
   N("VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER", v, nil, 0)
   N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
   for d = 0, 3 do N("VEHICLE::SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED", v, d, OPEN) end
   keep(v, OPEN, setLock(v, OPEN, "press " .. step))
-  if step == 3 then return vh.notify(T"open") end
+  if step == 2 then return vh.notify(T"open") end
   last = nil
   if N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) then return vh.notify(T"taken") end
   N("PED::SET_PED_INTO_VEHICLE", p, v, -1)   -- the engine is left alone
@@ -252,7 +258,6 @@ local function holdState(now)
   -- Breaking in opens the car: only a state that refuses the player again is put right.
   if is == kept.state or not (REFUSES[is] or is == kept.was) then return end
   kept.times = kept.times + 1
-  cleanFlags(kept.v)
   if kept.times == 1 then vh.log("the game took the lock back to " .. is .. ": holding it at " .. kept.state) end
   allowPlayer(kept.v)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", kept.v, kept.state)
@@ -264,12 +269,24 @@ local function survey(v, state)
   local key = nameOf(v) .. " " .. state
   if seen[key] or seenCount >= 80 then return end
   seen[key], seenCount = true, seenCount + 1
-  vh.log(string.format("seen: %s lock %d, keys %s, flag19 %s", nameOf(v), state, tostring(N(IS_KEY_LOCKED, v)),
-    tostring(N(HAS_FLAG_19, v))))
+  vh.log(string.format("seen: %s lock %d, keys %s, keyless %s", nameOf(v), state, tostring(N(IS_KEY_LOCKED, v)),
+    tostring(N(KEYLESS, v))))
 end
 local function refuses(v, state)
-  local also = ALSO[nameOf(v)]
-  return REFUSES[state] or (also ~= nil and also[state] and state ~= PICK)
+  return REFUSES[state] or (state == BREAKABLE and ALSO[nameOf(v)] and not isFreed(v) and N(KEYLESS, v))
+end
+
+-- trace.txt: the car's numbers, for ViceHook's "trace find @scripts\\all-vehicle-unlock-register\\trace.txt". It logs
+-- every question the game's scripts ask about this car.
+local traced
+local function listForTrace(v)
+  if traced == v then return end
+  traced = v
+  local b = tostring(v):match("%x+:(%x+)")
+  if not b then return end
+  local low = function(n) return string.format("0x%08X", n & 0xFFFFFFFF) end
+  vh.write_file("trace.txt", table.concat({"0x" .. b:sub(-8), low(vh.model_key(v)), low(N(CURRENT_ITEM, v))}, " ") .. "\n")
+  vh.log("trace.txt is for " .. nameOf(v))
 end
 
 -- By itself: only cars in a state that refuses the player. An ordinary locked or open car is never touched.
@@ -280,6 +297,11 @@ vh.on_frame(function()
   local now = vh.ticks()
   if sitting(p) then
     touched = nil
+    if now >= nextCheck then
+      nextCheck = now + CHECK_EVERY
+      local v = using(p)
+      if v and near(v, MOSES, MOSES_REACH) then listForTrace(v) end
+    end
     return drove(p, now)
   end
   seatedAt = nil
@@ -292,8 +314,8 @@ vh.on_frame(function()
   local state = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   survey(v, state)
   if cfg.auto and refuses(v, state) and not (last == v and now - lastAt < NEXT_PRESS) then
-    local was = setLock(v, PICK, "by itself")
-    if not (kept and kept.v == v) then keep(v, PICK, was) end
+    local was = setLock(v, BREAKABLE, "by itself")
+    if not (kept and kept.v == v) then keep(v, BREAKABLE, was) end
   end
 end)
 
