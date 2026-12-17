@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (2026-12-17)
+
+- Unblocked cars, and cars pushed into Moses' garage, count as stolen, so that he can register them.
+- "Mark my vehicle as stolen" in the menu.
+
 ## 1.1.0 (2026-12-17)
 
 - Finds cars the game's nearest-vehicle search skips, such as the track cars: by the door handle you pull.

@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.1.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.2.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -43,6 +43,8 @@ end
 local TEXT = {
   unlock = {"Unlock the car next to me", "Odblokuj auto obok mnie"},
   push = {"Push my vehicle into Moses' garage", "Wepchnij mój pojazd do garażu Mosesa"},
+  mark = {"Mark my vehicle as stolen", "Oznacz mój pojazd jako kradziony"},
+  marked = {"Marked as stolen", "Oznaczono jako kradziony"},
   undo = {"Undo the last push", "Cofnij ostatnie wepchnięcie"},
   auto = {"Unlock unstealable cars by itself", "Samo odblokowuj auta nie do ukradzenia"},
   dist = {"Push distance", "Odległość wepchnięcia"},
@@ -109,13 +111,40 @@ local function allowPlayer(v)
   N("VEHICLE::SET_DONT_ALLOW_PLAYER_TO_ENTER_VEHICLE_IF_LOCKED_FOR_PLAYER", v, false)
 end
 
+local freed = {}   -- cars this mod unblocked and the player hasn't driven yet
+local function free(v)
+  for _, o in ipairs(freed) do if o == v then return end end
+  freed[#freed + 1] = v
+end
+
 local function setLock(v, state, why)
   local was = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   allowPlayer(v)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", v, state)
+  free(v)
   vh.log(string.format("%s: %s lock state %d -> %d (now %d)", why, nameOf(v), was, state,
     N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)))
   return was
+end
+
+-- Moses only resprays and registers a car the game counts as stolen. A car that refused the player isn't always
+-- counted so once it is taken. Set once and never held: registering clears it, and that must stay cleared.
+local function markStolen(v, why)
+  local was = N("VEHICLE::IS_VEHICLE_STOLEN", v)
+  N("VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER", v, false)
+  N("VEHICLE::SET_VEHICLE_IS_STOLEN", v, true)
+  vh.log(string.format("%s: %s stolen %s -> %s", why, nameOf(v), tostring(was), tostring(N("VEHICLE::IS_VEHICLE_STOLEN", v))))
+end
+local seatedAt   -- when the player sat down in the car they are in
+local function drove(p, now)
+  seatedAt = seatedAt or now
+  if #freed == 0 or now - seatedAt < 1500 then return end   -- after the game's own bookkeeping
+  local v = using(p)
+  if not v or N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) ~= p then return end
+  for i = #freed, 1, -1 do
+    if freed[i] == v then markStolen(v, "driven") table.remove(freed, i)
+    elseif not exists(freed[i]) then table.remove(freed, i) end
+  end
 end
 
 -- Everything that might say why a car refuses the player, in one line for a bug report.
@@ -181,7 +210,11 @@ vh.on_frame(function()
   local p = me()
   if not p then return end
   local now = vh.ticks()
-  if sitting(p) then touched = nil return end
+  if sitting(p) then
+    touched = nil
+    return drove(p, now)
+  end
+  seatedAt = nil
   if watchHandle(p, now) then describe(touched, "handle") end   -- every frame: pulling a handle is short
   if now < nextCheck then return end
   nextCheck = now + CHECK_EVERY
@@ -213,10 +246,19 @@ local function pushIn()
   if N("ENTITY::GET_ENTITY_SPEED", v) > 2.0 then return vh.notify(T"slow") end
   local heading = N("ENTITY::GET_ENTITY_HEADING", v)
   before = {v = v, at = at, heading = heading}
+  markStolen(v, "Moses")
   moveTo(v, N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", v, {x = 0, y = cfg.push, z = 0.1}), heading)
   N("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, ROLL, false)
   vh.log(string.format("pushed %s %d m from %.2f %.2f %.2f, heading %.3f", nameOf(v), cfg.push, at.x, at.y, at.z, heading))
   vh.notify(string.format(T"pushed", cfg.push))
+end
+
+local function markMine()
+  local p = me()
+  local v = p and using(p)
+  if not v or N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) ~= p then return vh.notify(T"getin") end
+  markStolen(v, "menu")
+  vh.notify(T"marked")
 end
 
 local function undo()
@@ -244,6 +286,7 @@ local function build()
   page:clear()
   page:action(T"unlock", unlock)
   page:action(T"push", pushIn)
+  page:action(T"mark", markMine)
   page:action(T"undo", undo)
   page:toggle(T"auto", cfg.auto, function(on) cfg.auto, kept = on, nil save() end)
   page:choice(T"dist", DIST, cfg.push - 2, function(i) cfg.push = i + 2 save() end)

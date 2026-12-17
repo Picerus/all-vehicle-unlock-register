@@ -10,6 +10,8 @@ n["VEHICLE::SET_VEHICLE_DOORS_LOCKED"] = function(v, s) v.lock = s end
 n["VEHICLE::GET_DRIVER_OF_VEHICLE"] = function(v) return fake.player_vehicle == v and fake.player or nil end
 n["ENTITY::GET_ENTITY_SPEED"] = function(v) return v.speed or 0.0 end
 n["PED::IS_PED_SITTING_IN_ANY_VEHICLE"] = function() return fake.player_vehicle ~= nil end
+n["VEHICLE::IS_VEHICLE_STOLEN"] = function(v) return v.stolen == true end
+n["VEHICLE::SET_VEHICLE_IS_STOLEN"] = function(v, on) v.stolen = on end
 fake.version = "0.9.1"
 fake.load("mod")
 local v = fake.vehicle(5, {x = 2, y = 0, z = 0}); world[1] = v
@@ -30,14 +32,21 @@ fake.frame(1); n["PED::GET_VEHICLE_PED_IS_ENTERING"] = nil
 fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("handle pulled: unblocked by itself", t.lock == 7)
 fake.press("PAGEDOWN"); fake.press("PAGEDOWN"); check("its door opens", t.lock == 1 and fake.player_vehicle == nil)
 fake.press("PAGEDOWN"); check("third press: seated", fake.player_vehicle == t)
+check("not stolen before it is driven", not t.stolen)
+fake.frame(150); check("an unblocked car counts as stolen once driven", t.stolen)
+t.stolen = false; fake.enter(nil); fake.frame(20); fake.enter(t); fake.frame(200)
+check("registered since: never marked again", not t.stolen)
+local own = fake.vehicle(11); fake.enter(own); fake.frame(200); check("your other cars are not marked", not own.stolen)
+fake.select(P, "Mark my vehicle as stolen"); check("marked from the menu", own.stolen)
 fake.enter(nil); fake.select(P, "Unlock unstealable cars by itself"); world = {v}
 check("never hotwires for you", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 0)
 fake.press("PAGEUP"); check("on foot: no push", fake.last_note():find("Drive"))
 fake.enter(v); fake.press("PAGEDOWN"); check("in a car: no unlock", fake.last_note():find("Get out"))
 fake.press("PAGEUP"); check("far from Moses: no push", fake.last_note():find("only works") and v.pos.x == 2)
 v.pos = {x = -6438, y = 3280, z = 4.5}; v.speed = 9.0; fake.press("PAGEUP"); check("moving: no push", v.pos.x == -6438)
-v.speed = 0.0; v.heading = math.pi / 2; fake.press("PAGEUP")
+v.stolen = false; v.speed = 0.0; v.heading = math.pi / 2; fake.press("PAGEUP")
 check("pushed 6 m the way it faces", math.abs(v.pos.x + 6444) < 0.01 and math.abs(v.pos.y - 3280) < 0.01)
+check("marked for Moses", v.stolen)
 check("rolls in slowly", fake.called("VEHICLE::SET_VEHICLE_FORWARD_SPEED")[1].args[2] == 1.5)
 fake.select(P, "Undo the last push"); check("undo", v.pos.x == -6438)
 fake.select(P, "Push distance"); fake.press("PAGEUP"); check("distance setting", math.abs(v.pos.x + 6445) < 0.01)
