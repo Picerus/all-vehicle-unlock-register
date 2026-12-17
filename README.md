@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.5.0: the unlock and the engine start work in game (VODKA, ViceHook 0.9.1, 2026-12-17). The push into Moses' garage has not been tried in game yet. Which lock offers the slim jim and the wires is still being tested. Back up your saves first.
+> Version 1.6.0: stealing refused cars and starting the engine work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Known problem: Moses still refuses to paint or register some types, such as the monster truck, even once they are inside. Being tried: the slim jim and the wires for every unblocked car. Back up your saves first.
 
 ## Install
 
@@ -16,12 +16,10 @@ Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 | Key | What it does |
 |---|---|
-| Page Down | On foot, next to a car. First press: unblocks it, so you can break in. Second: the door opens. Third: you sit in it. You start the engine yourself. Each press within 30 seconds of the last. |
+| Page Down | On foot, next to a car. Each press within 30 seconds goes one step further: an ordinary lock to break, a window to smash, an open door, you in the seat. At the wheel: starts the engine. |
 | Page Up | In a vehicle, stopped in front of Moses' shutter and facing it: pushes it 6 m forward, into the garage. A long vehicle may need a second press. It also allows the vehicle to be painted. |
 
 If the mod says it finds no vehicle, pull the door handle first (F), then press Page Down: the mod remembers that car for 30 seconds.
-
-How a car is locked decides how you break in and how you start it: the slim jim goes with the wires, a smashed window alone goes with the key cloner. To choose the lock unblocked cars get, turn on "Lock test" in the menu and press Page Down next to a car until pulling its handle offers the slim jim. The last lock you tried is kept.
 
 If a car still asks for a cloner, press Page Down at the wheel: the engine starts.
 
@@ -42,7 +40,7 @@ If Moses says the vehicle has no heat, the game doesn't count it as stolen. The 
 
 Mod do trybu fabularnego offline. Wymaga ViceHook 0.9.0 lub nowszego. Przed pierwszym użyciem zrób kopię zapisów.
 
-- **Page Down** (pieszo, obok auta): 1. naciśnięcie odblokowuje auto do włamania, 2. otwiera drzwi, 3. sadza cię w środku. Silnik odpalasz sam, na kable. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
+- **Page Down** (pieszo, obok auta): kolejne naciśnięcia: zwykły zamek do włamania, szyba do zbicia, otwarte drzwi, miejsce za kierownicą. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
 - **Page Up** (w pojeździe, na postoju przodem do bramy Mosesa): wpycha pojazd 6 m do przodu, do garażu. Potem przemaluj i zarejestruj normalnie.
 
 Jeśli Moses pisze, że pojazd nie ma „heat”, wybierz w menu „Oznacz mój pojazd jako kradziony”. Nie używaj tego na już zarejestrowanym aucie.

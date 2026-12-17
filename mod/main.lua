@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.5.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.6.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -16,10 +16,10 @@ local ROLL = 1.5                              -- m/s: the garage wants a car tha
 
 -- Lock states, as GTA V numbers them. 3 and 7 are confirmed in GTA VI (2026-12-17), the others are not, so every
 -- change is logged with the state before it.
--- State 7 looks like "smash the window, then clone the key" (the marshall has it from the start, 2026-12-17). Which
--- state offers the slim jim and the wires is found in game: the lock test steps through STATES on one car.
-local OPEN = 1
-local STATES = {5, 20, 2, 8, 9, 6, 4, 7}
+-- Seen in game (2026-12-17): 7 is "smash the window", with the key cloner (the marshall has it from the start); an
+-- ordinary parked sultan had 2; 9 opens like an unlocked car. Whether 2 gives the slim jim and the wires to any car is
+-- being tried.
+local OPEN, PICK, SMASH = 1, 2, 7
 local ALSO = {marshall = {[7] = true}}        -- keyless from the start, but meant to be picked too
 local REFUSES = {[3] = true, [10] = true}     -- locked for the player; cannot be entered
 
@@ -27,25 +27,21 @@ local REFUSES = {[3] = true, [10] = true}     -- locked for the player; cannot b
 
 local LANGS = {"English", "Polski"}
 local KEYS = {"PAGEUP", "PAGEDOWN", "DELETE", "F11", "F12", "NUMPAD7", "NUMPAD9"}
-local cfg = {lang = 1, auto = true, state = 5, test = false, push = 6, unlock_key = "PAGEDOWN", moses_key = "PAGEUP"}
+local cfg = {lang = 1, auto = true, push = 6, unlock_key = "PAGEDOWN", moses_key = "PAGEUP"}
 
 local function indexOf(list, v) for i, x in ipairs(list) do if x == v then return i end end end
 for line in (vh.read_file(FILE) or ""):gmatch("[^\r\n]+") do
   local k, v = line:match("^([%w_]+)=(.-)%s*$")
   if k == "lang" then cfg.lang = v == "pl" and 2 or 1
   elseif k == "auto" then cfg.auto = v == "1"
-  elseif k == "test" then cfg.test = v == "1"
-  elseif k == "state" then
-    local n = math.tointeger(tonumber(v))
-    if n and indexOf(STATES, n) then cfg.state = n end
   elseif k == "push" then
     local n = math.tointeger(tonumber(v))
     if n and n >= 3 and n <= 14 then cfg.push = n end
   elseif (k == "unlock_key" or k == "moses_key") and indexOf(KEYS, v) then cfg[k] = v end
 end
 local function save()
-  vh.write_file(FILE, string.format("lang=%s\nauto=%d\ntest=%d\nstate=%d\npush=%d\nunlock_key=%s\nmoses_key=%s\n",
-    cfg.lang == 2 and "pl" or "en", cfg.auto and 1 or 0, cfg.test and 1 or 0, cfg.state, cfg.push, cfg.unlock_key, cfg.moses_key))
+  vh.write_file(FILE, string.format("lang=%s\nauto=%d\npush=%d\nunlock_key=%s\nmoses_key=%s\n",
+    cfg.lang == 2 and "pl" or "en", cfg.auto and 1 or 0, cfg.push, cfg.unlock_key, cfg.moses_key))
 end
 
 local TEXT = {
@@ -55,9 +51,6 @@ local TEXT = {
   marked = {"Marked as stolen", "Oznaczono jako kradziony"},
   undo = {"Undo the last push", "Cofnij ostatnie wepchnięcie"},
   auto = {"Unlock unstealable cars by itself", "Samo odblokowuj auta nie do ukradzenia"},
-  test = {"Lock test: the unlock key tries the next lock", "Test zamka: klawisz odblokowania próbuje kolejny zamek"},
-  trying = {"Lock %d. Pull the handle: is there a slim jim? If so, stop here. If not, press again",
-    "Zamek nr %d. Złap za klamkę: jest wytrych? Jeśli tak, zostaw. Jeśli nie, naciśnij jeszcze raz"},
   dist = {"Push distance", "Odległość wepchnięcia"},
   ukey = {"Key: unlock", "Klawisz: odblokuj"},
   mkey = {"Key: Moses' garage", "Klawisz: garaż Mosesa"},
@@ -65,11 +58,11 @@ local TEXT = {
   onfoot = {"Get out first", "Najpierw wysiądź"},
   nocar = {"No vehicle found. Pull its door handle first, then press again",
     "Nie widzę pojazdu. Najpierw złap za klamkę, potem naciśnij jeszcze raz"},
-  breakable = {"1/3 Unblocked. Break in as usual. If it still refuses, press again",
-    "1/3 Odblokowane. Włam się normalnie. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
-  open = {"2/3 Door open, get in. If it still refuses, press again",
-    "2/3 Drzwi otwarte, wsiadaj. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
-  seated = {"3/3 You're in. Starting the engine is up to you", "3/3 Siedzisz w środku. Silnik odpalasz sam"},
+  breakable = {"1/4 Ordinary lock. Pull the handle and break in. If it refuses, press again",
+    "1/4 Zwykły zamek. Złap za klamkę i włam się. Jeśli nie puszcza, naciśnij jeszcze raz"},
+  smash = {"2/4 Smash the window. If it refuses, press again", "2/4 Zbij szybę. Jeśli nie puszcza, naciśnij jeszcze raz"},
+  open = {"3/4 Door open, get in. If it refuses, press again", "3/4 Drzwi otwarte, wsiadaj. Jeśli nie puszcza, naciśnij jeszcze raz"},
+  seated = {"4/4 You're in", "4/4 Siedzisz w środku"},
   engine = {"Engine started without a key", "Silnik odpalony bez klucza"},
   taken = {"Someone is at the wheel", "Ktoś siedzi za kierownicą"},
   getin = {"Drive the vehicle first", "Najpierw siądź za kierownicą"},
@@ -222,19 +215,6 @@ local function startEngine(p)
   vh.notify(T"engine")
 end
 
--- The lock test: each press on the same car gives it the next state. The last one tried is the one the mod uses.
-local function tryNext(v, how, now)
-  if last == v and now - lastAt < 5 * NEXT_PRESS then
-    cfg.state = STATES[(indexOf(STATES, cfg.state) or 0) % #STATES + 1]
-    save()
-  end
-  last, lastAt = v, now
-  describe(v, how)
-  setLock(v, cfg.state, "lock test")
-  kept = nil   -- what the game itself does with this state is part of the answer
-  vh.notify(string.format(T"trying", cfg.state))
-end
-
 local function unlock()
   local p = me()
   if not p then return end
@@ -242,20 +222,23 @@ local function unlock()
   local v, how = closest(p, KEY_REACH)
   if not v then return vh.notify(T"nocar") end
   local now = vh.ticks()
-  if cfg.test then return tryNext(v, how, now) end
   step = last ~= nil and last == v and now - lastAt < NEXT_PRESS and step + 1 or 1
   last, lastAt = v, now
   describe(v, how)
   if step == 1 then
-    local was = setLock(v, cfg.state, "press 1")
-    if was > OPEN then keep(v, cfg.state, was) end
+    local was = setLock(v, PICK, "press 1")
+    if was > OPEN then keep(v, PICK, was) end
     return vh.notify(T"breakable")
+  elseif step == 2 then
+    setLock(v, SMASH, "press 2")
+    keep(v, SMASH)
+    return vh.notify(T"smash")
   end
   N("VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER", v, nil, 0)
   N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
   for d = 0, 3 do N("VEHICLE::SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED", v, d, OPEN) end
   keep(v, OPEN, setLock(v, OPEN, "press " .. step))
-  if step == 2 then return vh.notify(T"open") end
+  if step == 3 then return vh.notify(T"open") end
   last = nil
   if N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) then return vh.notify(T"taken") end
   N("PED::SET_PED_INTO_VEHICLE", p, v, -1)   -- the engine is left alone
@@ -286,7 +269,7 @@ local function survey(v, state)
 end
 local function refuses(v, state)
   local also = ALSO[nameOf(v)]
-  return REFUSES[state] or (also ~= nil and also[state] and cfg.state ~= state)
+  return REFUSES[state] or (also ~= nil and also[state] and state ~= PICK)
 end
 
 -- By itself: only cars in a state that refuses the player. An ordinary locked or open car is never touched.
@@ -308,9 +291,9 @@ vh.on_frame(function()
   if not v then return end
   local state = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   survey(v, state)
-  if cfg.auto and refuses(v, state) and not (cfg.test and last == v) then
-    local was = setLock(v, cfg.state, "by itself")
-    if not (kept and kept.v == v) then keep(v, cfg.state, was) end
+  if cfg.auto and refuses(v, state) and not (last == v and now - lastAt < NEXT_PRESS) then
+    local was = setLock(v, PICK, "by itself")
+    if not (kept and kept.v == v) then keep(v, PICK, was) end
   end
 end)
 
@@ -378,7 +361,6 @@ local function build()
   page:action(T"mark", markMine)
   page:action(T"undo", undo)
   page:toggle(T"auto", cfg.auto, function(on) cfg.auto, kept = on, nil save() end)
-  page:toggle(T"test", cfg.test, function(on) cfg.test, last = on, nil save() end)
   page:choice(T"dist", DIST, cfg.push - 2, function(i) cfg.push = i + 2 save() end)
   page:choice(T"ukey", KEYS, indexOf(KEYS, cfg.unlock_key), function(i) cfg.unlock_key = KEYS[i] save() bind() end)
   page:choice(T"mkey", KEYS, indexOf(KEYS, cfg.moses_key), function(i) cfg.moses_key = KEYS[i] save() bind() end)

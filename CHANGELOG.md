@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-12-17)
+
+- Unblocked cars get the lock an ordinary parked car had (2), not an open one. Page Down has four steps.
+- The lock test is gone.
+
 ## 1.5.0 (2026-12-17)
 
 - Vehicles the game's scripts don't let you paint can be painted once pushed into Moses' garage, or marked as stolen.
