@@ -9,6 +9,7 @@ n["VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS"] = function(v) return v.lock end
 n["VEHICLE::SET_VEHICLE_DOORS_LOCKED"] = function(v, s) v.lock = s end
 n["VEHICLE::GET_DRIVER_OF_VEHICLE"] = function(v) return fake.player_vehicle == v and fake.player or nil end
 n["ENTITY::GET_ENTITY_SPEED"] = function(v) return v.speed or 0.0 end
+n["PED::IS_PED_SITTING_IN_ANY_VEHICLE"] = function() return fake.player_vehicle ~= nil end
 fake.version = "0.9.1"
 fake.load("mod")
 local v = fake.vehicle(5, {x = 2, y = 0, z = 0}); world[1] = v
@@ -16,9 +17,21 @@ for _, s in ipairs({0, 1, 2, 7}) do v.lock = s fake.frame(40) check("lock state 
 for _, s in ipairs({3, 10}) do v.lock = s fake.frame(40) check("state " .. s .. " becomes breakable", v.lock == 7) end
 fake.select(P, "Unlock unstealable cars by itself"); v.lock = 10; fake.frame(40); check("automatic off", v.lock == 10)
 v.lock = 2; fake.press("PAGEDOWN"); check("first press: breakable, not open", v.lock == 7)
+fake.frame(40); check("the game's old state is not put back", v.lock == 7)
+v.lock = 2; fake.frame(40); check("a script that locks it again loses", v.lock == 7)
+v.lock = 1; fake.frame(40); check("a break-in is left open", v.lock == 1)
 fake.press("PAGEDOWN"); check("second press: open", v.lock == 1)
+check("not seated by two presses", #fake.called("PED::SET_PED_INTO_VEHICLE") == 0)
+-- a track car: the search doesn't see it, the door handle does
+world = {}; local t = fake.vehicle(9, {x = -2, y = 0, z = 0}); t.lock = 10
+fake.press("PAGEDOWN"); check("unseen car: told to pull the handle", fake.last_note():find("handle"))
+n["PED::GET_VEHICLE_PED_IS_ENTERING"] = function() return t end
+fake.frame(1); n["PED::GET_VEHICLE_PED_IS_ENTERING"] = nil
+fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("handle pulled: unblocked by itself", t.lock == 7)
+fake.press("PAGEDOWN"); fake.press("PAGEDOWN"); check("its door opens", t.lock == 1 and fake.player_vehicle == nil)
+fake.press("PAGEDOWN"); check("third press: seated", fake.player_vehicle == t)
+fake.enter(nil); fake.select(P, "Unlock unstealable cars by itself"); world = {v}
 check("never hotwires for you", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 0)
-check("never seats you", #fake.called("PED::SET_PED_INTO_VEHICLE") == 0)
 fake.press("PAGEUP"); check("on foot: no push", fake.last_note():find("Drive"))
 fake.enter(v); fake.press("PAGEDOWN"); check("in a car: no unlock", fake.last_note():find("Get out"))
 fake.press("PAGEUP"); check("far from Moses: no push", fake.last_note():find("only works") and v.pos.x == 2)

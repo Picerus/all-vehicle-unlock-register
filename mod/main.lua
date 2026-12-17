@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.0.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.1.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -7,7 +7,9 @@
 local FILE = "settings.txt"
 local CHECK_EVERY = 250                       -- ms between looks at the car next to you
 local AUTO_REACH, KEY_REACH = 4.0, 8.0        -- m
-local SECOND_PRESS = 20000                    -- ms: a second press on the same car opens its door
+local NEXT_PRESS = 30000                      -- ms: another press on the same car goes one step further
+local TOUCH = 30000                           -- ms: how long the car whose handle you pulled is remembered
+local HOLD = 60000                            -- ms: the new lock state is kept, if the game puts its own back
 local MOSES = {x = -6444.6, y = 3276.8, z = 4.5}   -- between the Moses marker and Watkins Auto Parts (build 1.0.2.1)
 local MOSES_REACH = 45                        -- m
 local ROLL = 1.5                              -- m/s: the garage wants a car that rolls in slowly
@@ -47,10 +49,14 @@ local TEXT = {
   mkey = {"Key: Moses' garage", "Klawisz: garaż Mosesa"},
   lang = {"Language", "Język"},
   onfoot = {"Get out first", "Najpierw wysiądź"},
-  nocar = {"No vehicle next to you", "Nie ma pojazdu obok ciebie"},
-  breakable = {"Unblocked. Break in as usual. If it still refuses, press again",
-    "Odblokowane. Włam się normalnie. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
-  open = {"Door open. Hotwire it as usual", "Drzwi otwarte. Odpal normalnie na kable"},
+  nocar = {"No vehicle found. Pull its door handle first, then press again",
+    "Nie widzę pojazdu. Najpierw złap za klamkę, potem naciśnij jeszcze raz"},
+  breakable = {"1/3 Unblocked. Break in as usual. If it still refuses, press again",
+    "1/3 Odblokowane. Włam się normalnie. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
+  open = {"2/3 Door open, get in. If it still refuses, press again",
+    "2/3 Drzwi otwarte, wsiadaj. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
+  seated = {"3/3 You're in. Starting the engine is up to you", "3/3 Siedzisz w środku. Silnik odpalasz sam"},
+  taken = {"Someone is at the wheel", "Ktoś siedzi za kierownicą"},
   getin = {"Drive the vehicle first", "Najpierw siądź za kierownicą"},
   far = {"This only works at Moses' garage in Port Gellhorn", "To działa tylko pod garażem Mosesa w Port Gellhorn"},
   slow = {"Stop in front of the shutter, facing it", "Zatrzymaj się przodem do bramy"},
@@ -66,9 +72,33 @@ local N = vh.native
 local function me() return N("PLAYER::PLAYER_PED_ID") end
 local function using(p) return N("PED::GET_VEHICLE_PED_IS_USING", p, false) end
 local function coords(e) return N("ENTITY::GET_ENTITY_COORDS", e, true) end
-local function closest(p, reach)
+local function sitting(p) return N("PED::IS_PED_SITTING_IN_ANY_VEHICLE", p) end
+local function exists(e) return e ~= nil and N("ENTITY::DOES_ENTITY_EXIST", e) end
+local function near(p, v, reach)
+  local a, b = coords(p), coords(v)
+  return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2 <= reach * reach
+end
+
+-- GET_CLOSEST_VEHICLE skips some vehicles the game's scripts placed (seen with the track cars, 2026-12-17). So the
+-- first choice is always the car whose handle the player pulls: the game names that one itself.
+local touched, touchedAt
+local function watchHandle(p, now)
+  local v = N("PED::GET_VEHICLE_PED_IS_ENTERING", p, false) or N("PED::GET_VEHICLE_PED_IS_ENTERING", p, true) or using(p)
+  if not v then return end
+  local new = touched ~= v
+  touched, touchedAt = v, now
+  return new
+end
+local FLAGS = {70, 127, 0, 1023, 16383, 32767, 65535, 0x7FFFFFFF}
+local function closest(p, reach, flags)
+  if touched and vh.ticks() - touchedAt < TOUCH and exists(touched) and near(p, touched, reach + 2) then
+    return touched, "handle"
+  end
   local at = coords(p)
-  return N("VEHICLE::GET_CLOSEST_VEHICLE", at, reach, 0, 70) or N("VEHICLE::GET_CLOSEST_VEHICLE", at, reach, 0, 127)
+  for i = 1, flags or #FLAGS do
+    local v = N("VEHICLE::GET_CLOSEST_VEHICLE", at, reach, 0, FLAGS[i])
+    if v then return v, "flags " .. FLAGS[i] end
+  end
 end
 local function nameOf(v) return vh.model_name(vh.model_key(v)) or "unknown model" end
 
@@ -84,41 +114,83 @@ local function setLock(v, state, why)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", v, state)
   vh.log(string.format("%s: %s lock state %d -> %d (now %d)", why, nameOf(v), was, state,
     N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)))
+  return was
+end
+
+-- Everything that might say why a car refuses the player, in one line for a bug report.
+local function describe(v, how)
+  local p = me()
+  local doors = {}
+  for d = 0, 3 do doors[#doors + 1] = N("VEHICLE::GET_VEHICLE_INDIVIDUAL_DOOR_LOCK_STATUS", v, d) end
+  local b = function(x) return x and 1 or 0 end
+  vh.log(string.format("car %s (0x%X) found by %s: lock %d, doors %s, driver %d, script-owned %d, driveable %d, refused %d",
+    nameOf(v), vh.model_key(v), how, N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v), table.concat(doors, "/"),
+    b(N("VEHICLE::GET_DRIVER_OF_VEHICLE", v)), b(N("ENTITY::IS_ENTITY_A_MISSION_ENTITY", v)),
+    b(N("VEHICLE::IS_VEHICLE_DRIVEABLE", v, false, false)), b(N("PED::IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE", p))))
 end
 
 -- ---- unlock ------------------------------------------------------------------------------------------------
 
-local last, lastAt   -- the car of the last press, and when
+local last, lastAt, step   -- the car of the last press, when, and how far it got
+local kept                 -- {v, state, till, times}: a state the game may try to take back
+
+local function keep(v, state, was) kept = {v = v, state = state, was = was, till = vh.ticks() + HOLD, times = 0} end
 
 local function unlock()
   local p = me()
   if not p then return end
-  if using(p) then return vh.notify(T"onfoot") end
-  local v = closest(p, KEY_REACH)
+  if sitting(p) then return vh.notify(T"onfoot") end
+  local v, how = closest(p, KEY_REACH)
   if not v then return vh.notify(T"nocar") end
-  if last == v and vh.ticks() - lastAt < SECOND_PRESS then
-    N("VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER", v, nil, 0)
-    N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
-    setLock(v, OPEN, "second press")
-    last = nil
-    return vh.notify(T"open")
+  local now = vh.ticks()
+  step = last ~= nil and last == v and now - lastAt < NEXT_PRESS and step + 1 or 1
+  last, lastAt = v, now
+  describe(v, how)
+  if step == 1 then
+    local was = setLock(v, BREAKABLE, "press 1")
+    if was > OPEN then keep(v, BREAKABLE, was) end
+    return vh.notify(T"breakable")
   end
-  setLock(v, BREAKABLE, "first press")
-  last, lastAt = v, vh.ticks()
-  vh.notify(T"breakable")
+  N("VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER", v, nil, 0)
+  N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
+  for d = 0, 3 do N("VEHICLE::SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED", v, d, OPEN) end
+  keep(v, OPEN, setLock(v, OPEN, "press " .. step))
+  if step == 2 then return vh.notify(T"open") end
+  last = nil
+  if N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) then return vh.notify(T"taken") end
+  N("PED::SET_PED_INTO_VEHICLE", p, v, -1)   -- the engine is left alone
+  vh.notify(T"seated")
+end
+
+local function holdState(now)
+  if not kept then return end
+  if now > kept.till or not exists(kept.v) then kept = nil return end
+  local is = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", kept.v)
+  -- Breaking in opens the car: only a state that refuses the player again is put right.
+  if is == kept.state or not (REFUSES[is] or is == kept.was) then return end
+  kept.times = kept.times + 1
+  if kept.times == 1 then vh.log("the game took the lock back to " .. is .. ": holding it at " .. kept.state) end
+  allowPlayer(kept.v)
+  N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", kept.v, kept.state)
 end
 
 -- By itself: only cars in a state that refuses the player. An ordinary locked or open car is never touched.
 local nextCheck = 0
 vh.on_frame(function()
-  if not cfg.auto then return end
+  local p = me()
+  if not p then return end
   local now = vh.ticks()
+  if sitting(p) then touched = nil return end
+  if watchHandle(p, now) then describe(touched, "handle") end   -- every frame: pulling a handle is short
   if now < nextCheck then return end
   nextCheck = now + CHECK_EVERY
-  local p = me()
-  if not p or using(p) then return end
-  local v = closest(p, AUTO_REACH)
-  if v and REFUSES[N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)] then setLock(v, BREAKABLE, "by itself") end
+  holdState(now)
+  if not cfg.auto then return end
+  local v = closest(p, AUTO_REACH, 2)
+  if v and REFUSES[N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)] then
+    local was = setLock(v, BREAKABLE, "by itself")
+    if not (kept and kept.v == v) then keep(v, BREAKABLE, was) end
+  end
 end)
 
 -- ---- Moses' garage -----------------------------------------------------------------------------------------
@@ -172,7 +244,7 @@ local function build()
   page:action(T"unlock", unlock)
   page:action(T"push", pushIn)
   page:action(T"undo", undo)
-  page:toggle(T"auto", cfg.auto, function(on) cfg.auto = on save() end)
+  page:toggle(T"auto", cfg.auto, function(on) cfg.auto, kept = on, nil save() end)
   page:choice(T"dist", DIST, cfg.push - 2, function(i) cfg.push = i + 2 save() end)
   page:choice(T"ukey", KEYS, indexOf(KEYS, cfg.unlock_key), function(i) cfg.unlock_key = KEYS[i] save() bind() end)
   page:choice(T"mkey", KEYS, indexOf(KEYS, cfg.moses_key), function(i) cfg.moses_key = KEYS[i] save() bind() end)

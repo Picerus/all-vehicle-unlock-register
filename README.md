@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.0.0 passes its offline tests but has not been confirmed in game yet. Back up your saves first.
+> Version 1.1.0 passes its offline tests but has not been confirmed in game yet. Back up your saves first.
 
 ## Install
 
@@ -16,8 +16,10 @@ Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 | Key | What it does |
 |---|---|
-| Page Down | On foot, next to a car: unblocks it, so you can break in. Press again within 20 seconds if it still refuses: the door opens, and you hotwire it. |
+| Page Down | On foot, next to a car. First press: unblocks it, so you can break in. Second: the door opens. Third: you sit in it. You start the engine yourself. Each press within 30 seconds of the last. |
 | Page Up | In a vehicle, stopped in front of Moses' shutter and facing it: pushes it 6 m forward, into the garage. |
+
+If the mod says it finds no vehicle, pull the door handle first (F), then press Page Down: the mod remembers that car for 30 seconds.
 
 Cars in a lock state that refuses the player are also unblocked by themselves when you walk up to them. Ordinary cars are left alone.
 Keys, push distance (3 to 14 m), the automatic unlock and the language (English, Polish) are in ViceMenu > Lua mods.
@@ -34,7 +36,7 @@ If the vehicle ends up in the wrong place, use "Undo the last push" and change t
 
 Mod do trybu fabularnego offline. Wymaga ViceHook 0.9.0 lub nowszego. Przed pierwszym użyciem zrób kopię zapisów.
 
-- **Page Down** (pieszo, obok auta): odblokowuje auto, którego gra nie pozwala ukraść. Włamanie i kable robisz sam. Jeśli dalej nie puszcza, naciśnij drugi raz w ciągu 20 sekund: drzwi się otworzą.
+- **Page Down** (pieszo, obok auta): 1. naciśnięcie odblokowuje auto do włamania, 2. otwiera drzwi, 3. sadza cię w środku. Silnik odpalasz sam. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
 - **Page Up** (w pojeździe, na postoju przodem do bramy Mosesa): wpycha pojazd 6 m do przodu, do garażu. Potem przemaluj i zarejestruj normalnie.
 
 Język, klawisze i odległość zmienisz w ViceMenu (F4) > Lua mods.
