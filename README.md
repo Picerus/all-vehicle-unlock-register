@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.2.0: the unlock and the push into Moses' garage work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Marking cars as stolen is not confirmed yet. Back up your saves first.
+> Version 1.3.0: the unlock and the push into Moses' garage work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Not confirmed yet: marking cars as stolen, and starting keyless cars with the wires. Back up your saves first.
 
 ## Install
 
@@ -21,6 +21,8 @@ Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 If the mod says it finds no vehicle, pull the door handle first (F), then press Page Down: the mod remembers that car for 30 seconds.
 
+Unblocked cars are set to be started with the wires instead of a key cloner. If one still asks for a cloner, press Page Down at the wheel: the engine starts.
+
 Cars in a lock state that refuses the player are also unblocked by themselves when you walk up to them. Ordinary cars are left alone.
 Keys, push distance (3 to 14 m), the automatic unlock and the language (English, Polish) are in ViceMenu > Lua mods.
 
@@ -32,13 +34,13 @@ If Moses says the vehicle has no heat, the game doesn't count it as stolen. The 
 
 - Registration has to be unlocked in the story, and you still need a free garage space. The game may still refuse some vehicles.
 - Some mission cars are locked on purpose. Turn the automatic unlock off if a mission misbehaves.
-- Lock states 3 (refuses the player) and 7 (can be broken into) are confirmed in game. The others are GTA V's numbers. `ViceHook.log` gets a line for every change: include it in a bug report.
+- Lock states 3 (refuses the player) and 7 (can be broken into) are confirmed in game. The others are GTA V's numbers. `ViceHook.log` gets a line for every change, and `parts.txt` in the mod's folder lists the parts of cars whose handle you pulled: include both in a bug report.
 
 ## Po polsku
 
 Mod do trybu fabularnego offline. Wymaga ViceHook 0.9.0 lub nowszego. Przed pierwszym użyciem zrób kopię zapisów.
 
-- **Page Down** (pieszo, obok auta): 1. naciśnięcie odblokowuje auto do włamania, 2. otwiera drzwi, 3. sadza cię w środku. Silnik odpalasz sam. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
+- **Page Down** (pieszo, obok auta): 1. naciśnięcie odblokowuje auto do włamania, 2. otwiera drzwi, 3. sadza cię w środku. Silnik odpalasz sam, na kable. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
 - **Page Up** (w pojeździe, na postoju przodem do bramy Mosesa): wpycha pojazd 6 m do przodu, do garażu. Potem przemaluj i zarejestruj normalnie.
 
 Jeśli Moses pisze, że pojazd nie ma „heat”, wybierz w menu „Oznacz mój pojazd jako kradziony”. Nie używaj tego na już zarejestrowanym aucie.

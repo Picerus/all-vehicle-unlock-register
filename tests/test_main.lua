@@ -31,6 +31,9 @@ n["PED::GET_VEHICLE_PED_IS_ENTERING"] = function() return t end
 fake.frame(1); n["PED::GET_VEHICLE_PED_IS_ENTERING"] = nil
 fake.select(P, "Unlock unstealable cars by itself"); fake.frame(40); check("handle pulled: unblocked by itself", t.lock == 7)
 fake.press("PAGEDOWN"); fake.press("PAGEDOWN"); check("its door opens", t.lock == 1 and fake.player_vehicle == nil)
+local hot = fake.called("VEHICLE::_0xE0EF4FFB6A7C23C7")
+check("an unblocked car is set to be hotwired", #hot > 0 and hot[#hot].args[1] == t and hot[#hot].args[2] == true)
+check("its parts are listed", fake.files["parts.txt"])
 fake.press("PAGEDOWN"); check("third press: seated", fake.player_vehicle == t)
 check("not stolen before it is driven", not t.stolen)
 fake.frame(150); check("an unblocked car counts as stolen once driven", t.stolen)
@@ -41,7 +44,7 @@ fake.select(P, "Mark my vehicle as stolen"); check("marked from the menu", own.s
 fake.enter(nil); fake.select(P, "Unlock unstealable cars by itself"); world = {v}
 check("never hotwires for you", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 0)
 fake.press("PAGEUP"); check("on foot: no push", fake.last_note():find("Drive"))
-fake.enter(v); fake.press("PAGEDOWN"); check("in a car: no unlock", fake.last_note():find("Get out"))
+fake.enter(v); fake.press("PAGEDOWN"); check("in a car: starts the engine, only when asked", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 1)
 fake.press("PAGEUP"); check("far from Moses: no push", fake.last_note():find("only works") and v.pos.x == 2)
 v.pos = {x = -6438, y = 3280, z = 4.5}; v.speed = 9.0; fake.press("PAGEUP"); check("moving: no push", v.pos.x == -6438)
 v.stolen = false; v.speed = 0.0; v.heading = math.pi / 2; fake.press("PAGEUP")

@@ -6,3 +6,6 @@
 which is adapted from the GTA VI NativeDB of [ScriptHook VI](https://github.com/modpapi/scripthook-vi), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The licence grants nothing over GTA VI or other Rockstar
 Games / Take-Two material.
+
+What the unnamed natives in `mod/main.lua` do was read in the notes of [vi-natives](https://github.com/ragetools/vi-natives)
+and [VISE](https://github.com/letilav0/VISE). No code was copied from either.

@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.2.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.3.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -59,6 +59,7 @@ local TEXT = {
   open = {"2/3 Door open, get in. If it still refuses, press again",
     "2/3 Drzwi otwarte, wsiadaj. Jeśli dalej nie puszcza, naciśnij jeszcze raz"},
   seated = {"3/3 You're in. Starting the engine is up to you", "3/3 Siedzisz w środku. Silnik odpalasz sam"},
+  engine = {"Engine started without a key", "Silnik odpalony bez klucza"},
   taken = {"Someone is at the wheel", "Ktoś siedzi za kierownicą"},
   getin = {"Drive the vehicle first", "Najpierw siądź za kierownicą"},
   far = {"This only works at Moses' garage in Port Gellhorn", "To działa tylko pod garażem Mosesa w Port Gellhorn"},
@@ -72,6 +73,13 @@ local function T(k) return TEXT[k][cfg.lang] end
 -- ---- the game ----------------------------------------------------------------------------------------------
 
 local N = vh.native
+-- Natives ViceHook 0.9.1 has no names for. What they do: the GTA VI notes of ragetools/vi-natives and letilav0/VISE.
+local LOCKED_FOR_PED = "VEHICLE::_0x88EA2F09E464074E"
+local NEEDS_HOTWIRE = "VEHICLE::_0xE0EF4FFB6A7C23C7"    -- powertrain flag 13
+local FORCE_LOCKED = "VEHICLE::_0xEF7185CF3B34C7C6"     -- powertrain flag 12: refuses even the owner
+local HOTWIRED = "_UNNAMED::_0xE645C63385285F13"        -- SET_VEHICLE_NEEDS_TO_BE_HOTWIRED
+local IS_KEY_LOCKED = "TASK::_0x4ED3FB8C7EAA94AF"       -- flag 12 or 13
+local HAS_FLAG_19 = "_UNNAMED::_0xD7975CEE62DF45D9"
 local function me() return N("PLAYER::PLAYER_PED_ID") end
 local function using(p) return N("PED::GET_VEHICLE_PED_IS_USING", p, false) end
 local function coords(e) return N("ENTITY::GET_ENTITY_COORDS", e, true) end
@@ -107,8 +115,16 @@ local function nameOf(v) return vh.model_name(vh.model_key(v)) or "unknown model
 
 -- The player's own lock on a car, apart from its lock state.
 local function allowPlayer(v)
-  N("VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS", v, false)
+  N(LOCKED_FOR_PED, v, me(), false)
   N("VEHICLE::SET_DONT_ALLOW_PLAYER_TO_ENTER_VEHICLE_IF_LOCKED_FOR_PLAYER", v, false)
+end
+
+-- Started with the wires, not with a key cloner. NEEDS_HOTWIRE is the flag lock states 5 and 7 set. Whether these are
+-- all a keyless car needs is not confirmed: describe() logs them, and parts.txt lists the car's parts to compare.
+local function hotwirable(v)
+  N(FORCE_LOCKED, v, false)
+  N(NEEDS_HOTWIRE, v, true)
+  N(HOTWIRED, v, true)
 end
 
 local freed = {}   -- cars this mod unblocked and the player hasn't driven yet
@@ -121,6 +137,7 @@ local function setLock(v, state, why)
   local was = N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)
   allowPlayer(v)
   N("VEHICLE::SET_VEHICLE_DOORS_LOCKED", v, state)
+  if state == BREAKABLE then hotwirable(v) end
   free(v)
   vh.log(string.format("%s: %s lock state %d -> %d (now %d)", why, nameOf(v), was, state,
     N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v)))
@@ -147,16 +164,31 @@ local function drove(p, now)
   end
 end
 
+-- parts.txt: every part of the cars whose handle was pulled, one line per model, for finding what makes a car keyless.
+local listed, partLines = {}, {}
+local function listParts(v)
+  local key = vh.model_key(v)
+  if listed[key] or #partLines >= 60 then return end
+  listed[key] = true
+  local ids = vh.vehicle_parts(v)
+  for i, id in ipairs(ids) do ids[i] = string.format("%08X", id & 0xFFFFFFFF) end
+  partLines[#partLines + 1] = string.format("%s lock=%d %s", nameOf(v), N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v),
+    table.concat(ids, ","))
+  vh.write_file("parts.txt", table.concat(partLines, "\n") .. "\n")
+end
+
 -- Everything that might say why a car refuses the player, in one line for a bug report.
 local function describe(v, how)
   local p = me()
   local doors = {}
   for d = 0, 3 do doors[#doors + 1] = N("VEHICLE::GET_VEHICLE_INDIVIDUAL_DOOR_LOCK_STATUS", v, d) end
   local b = function(x) return x and 1 or 0 end
-  vh.log(string.format("car %s (0x%X) found by %s: lock %d, doors %s, driver %d, script-owned %d, driveable %d, refused %d",
+  vh.log(string.format("car %s (0x%X) found by %s: lock %d, doors %s, driver %d, script-owned %d, driveable %d, refused %d, keys %d, flag19 %d",
     nameOf(v), vh.model_key(v), how, N("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", v), table.concat(doors, "/"),
     b(N("VEHICLE::GET_DRIVER_OF_VEHICLE", v)), b(N("ENTITY::IS_ENTITY_A_MISSION_ENTITY", v)),
-    b(N("VEHICLE::IS_VEHICLE_DRIVEABLE", v, false, false)), b(N("PED::IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE", p))))
+    b(N("VEHICLE::IS_VEHICLE_DRIVEABLE", v, false, false)), b(N("PED::IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE", p)),
+    b(N(IS_KEY_LOCKED, v)), b(N(HAS_FLAG_19, v))))
+  listParts(v)
 end
 
 -- ---- unlock ------------------------------------------------------------------------------------------------
@@ -166,10 +198,23 @@ local kept                 -- {v, state, till, times}: a state the game may try 
 
 local function keep(v, state, was) kept = {v = v, state = state, was = was, till = vh.ticks() + HOLD, times = 0} end
 
+-- The way out of a car that still asks for a key cloner: only when the player presses the key inside it.
+local function startEngine(p)
+  local v = using(p)
+  if not v or N("VEHICLE::GET_DRIVER_OF_VEHICLE", v) ~= p then return vh.notify(T"onfoot") end
+  vh.log("engine started by key: " .. nameOf(v) .. ", keys " .. tostring(N(IS_KEY_LOCKED, v)))
+  N(FORCE_LOCKED, v, false)
+  N(NEEDS_HOTWIRE, v, false)
+  N(HOTWIRED, v, false)
+  N("VEHICLE::SET_VEHICLE_UNDRIVEABLE", v, false)
+  N("VEHICLE::SET_VEHICLE_ENGINE_ON", v, true, true, false)
+  vh.notify(T"engine")
+end
+
 local function unlock()
   local p = me()
   if not p then return end
-  if sitting(p) then return vh.notify(T"onfoot") end
+  if sitting(p) then return startEngine(p) end
   local v, how = closest(p, KEY_REACH)
   if not v then return vh.notify(T"nocar") end
   local now = vh.ticks()

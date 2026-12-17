@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 (2026-12-17)
+
+- Unblocked cars are set to be hotwired, with no key cloner.
+- Page Down at the wheel starts the engine, for a car that still asks for a cloner.
+- `parts.txt`: the parts of the cars you tried, for bug reports.
+
 ## 1.2.0 (2026-12-17)
 
 - Unblocked cars, and cars pushed into Moses' garage, count as stolen, so that he can register them.
