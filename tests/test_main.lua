@@ -52,7 +52,7 @@ fake.frame(150); check("an unblocked car counts as stolen once driven", t.stolen
 t.stolen = false; fake.enter(nil); fake.frame(20); fake.enter(t); fake.frame(200)
 check("registered since: never marked again", not t.stolen)
 local own = fake.vehicle(11); fake.enter(own); fake.frame(200); check("your other cars are not marked", not own.stolen)
-fake.select(P, "Mark my vehicle as stolen"); check("marked from the menu", own.stolen)
+fake.select(P, "Make my vehicle ready for Moses"); check("marked from the menu", own.stolen)
 fake.enter(nil); fake.select(P, "Unlock unstealable cars by itself"); world = {v}
 check("never hotwires for you", #fake.called("VEHICLE::SET_VEHICLE_ENGINE_ON") == 0)
 fake.press("PAGEUP"); check("on foot: no push", fake.last_note():find("Drive"))
@@ -60,8 +60,10 @@ fake.enter(v); fake.press("PAGEDOWN"); check("in a car: starts the engine, only 
 fake.press("PAGEUP"); check("far from Moses: no push", fake.last_note():find("only works") and v.pos.x == 2)
 v.pos = {x = -6438, y = 3280, z = 4.5}; v.speed = 9.0; fake.press("PAGEUP"); check("moving: no push", v.pos.x == -6438)
 fake.frame(40); check("near Moses: the values to trace", fake.files["trace.txt"]:find("^0x%x+ 0x%x+ 0x%x+\n$"))
+v.parts = {1, 0x3A402C7E}; n["_UNNAMED::_0x5F92584040AFFA8B"] = function(e, slot) if slot == -1940454878 and e.parts[2] then return 0x3A402C7E - 0 end return 0 end
 v.stolen = false; v.speed = 0.0; v.heading = math.pi / 2; fake.press("PAGEUP")
 check("pushed 6 m the way it faces", math.abs(v.pos.x + 6444) < 0.01 and math.abs(v.pos.y - 3280) < 0.01)
+check("the tracker is taken off", #v.parts == 1 and v.parts[1] == 1)
 check("marked for Moses", v.stolen)
 local paint = fake.called("_UNNAMED::_0x83EC5DAEB55542D8"); check("may be painted", paint[#paint].args[2] == true)
 check("rolls in slowly", fake.called("VEHICLE::SET_VEHICLE_FORWARD_SPEED")[1].args[2] == 1.5)

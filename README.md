@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.7.0: stealing refused cars and starting the engine work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Not tried in game yet: `AVURKeyless.asi`. Known problem: Moses still refuses to paint or register some types, such as the monster truck, even once they are inside. Back up your saves first.
+> Version 1.8.0: stealing refused cars and starting the engine work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Not tried in game yet: `AVURKeyless.asi`. Known problem: Moses still refuses to paint or register some types, such as the monster truck, even once they are inside. Back up your saves first.
 
 ## Install
 
@@ -29,7 +29,7 @@ Keys, push distance (3 to 14 m), the automatic unlock and the language (English,
 
 If the vehicle ends up in the wrong place, use "Undo the last push" and change the distance.
 
-If Moses says the vehicle has no heat, the game doesn't count it as stolen. The mod marks a car as stolen when you first drive it after unblocking it, and when you press Page Up. For any other car use "Mark my vehicle as stolen". Don't use it on a car you have already registered. ViceMenu's never wanted and police ignore options may also keep a car from getting heat.
+If Moses says the vehicle has no heat, the game doesn't count it as stolen. Moses also refuses cars with a tracker. The mod marks a car as stolen and takes its tracker off when you first drive it after unblocking it, and when you press Page Up. For any other car use "Make my vehicle ready for Moses". Don't use it on a car you have already registered. ViceMenu's never wanted and police ignore options may also keep a car from getting heat.
 
 ## Limits
 
@@ -44,7 +44,7 @@ Mod do trybu fabularnego offline. Wymaga ViceHook 0.9.0 lub nowszego. Przed pier
 - **Page Down** (pieszo, obok auta): kolejne naciśnięcia: zamek do włamania, otwarte drzwi, miejsce za kierownicą. Jeśli gra dalej chce klonowania klucza, naciśnij Page Down za kierownicą. Jeśli mod nie widzi auta, najpierw złap za klamkę (F).
 - **Page Up** (w pojeździe, na postoju przodem do bramy Mosesa): wpycha pojazd 6 m do przodu, do garażu. Potem przemaluj i zarejestruj normalnie.
 
-Jeśli Moses pisze, że pojazd nie ma „heat”, wybierz w menu „Oznacz mój pojazd jako kradziony”. Nie używaj tego na już zarejestrowanym aucie.
+Jeśli Moses pisze, że pojazd nie ma „heat”, wybierz w menu „Przygotuj mój pojazd dla Mosesa”. Nie używaj tego na już zarejestrowanym aucie.
 
 Język, klawisze i odległość zmienisz w ViceMenu (F4) > Lua mods.
 

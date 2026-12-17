@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0 (2026-12-17)
+
+- Takes the tracker off unblocked cars and cars pushed into Moses' garage: he asks for it first, and the monster truck has one.
+
 ## 1.7.0 (2026-12-17)
 
 - Back to lock 7 for unblocked cars: with 2 the handle only rattled.

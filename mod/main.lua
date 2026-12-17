@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.7.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.8.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -46,8 +46,8 @@ end
 local TEXT = {
   unlock = {"Unlock the car next to me", "Odblokuj auto obok mnie"},
   push = {"Push my vehicle into Moses' garage", "Wepchnij mój pojazd do garażu Mosesa"},
-  mark = {"Mark my vehicle as stolen", "Oznacz mój pojazd jako kradziony"},
-  marked = {"Marked as stolen", "Oznaczono jako kradziony"},
+  mark = {"Make my vehicle ready for Moses", "Przygotuj mój pojazd dla Mosesa"},
+  marked = {"Stolen, with no tracker: ready for Moses", "Kradziony i bez nadajnika: gotowy dla Mosesa"},
   undo = {"Undo the last push", "Cofnij ostatnie wepchnięcie"},
   auto = {"Unlock unstealable cars by itself", "Samo odblokowuj auta nie do ukradzenia"},
   dist = {"Push distance", "Odległość wepchnięcia"},
@@ -81,6 +81,8 @@ local NEEDS_HOTWIRE = "VEHICLE::_0xE0EF4FFB6A7C23C7"    -- powertrain flag 13
 local FORCE_LOCKED = "VEHICLE::_0xEF7185CF3B34C7C6"     -- powertrain flag 12: refuses even the owner
 local IS_KEY_LOCKED = "TASK::_0x4ED3FB8C7EAA94AF"       -- flag 12 or 13
 local CURRENT_ITEM = "_UNNAMED::_0xDE8970004F3DF5DE"    -- the car's key in the item catalogue
+local ITEM_IN_SLOT = "_UNNAMED::_0x5F92584040AFFA8B"     -- (car, slot): the part in it, 0 for none
+local TRACKER = 0x8C570222 - 0x100000000                -- the slot of a car's tracker, as the signed int scripts pass
 local CAN_RESPRAY = "_UNNAMED::_0x83EC5DAEB55542D8"                          -- SET_CAN_RESPRAY_VEHICLE: scripts turn it off for some cars
 local KEYLESS = "_UNNAMED::_0xD7975CEE62DF45D9"
 local function me() return N("PLAYER::PLAYER_PED_ID") end
@@ -158,7 +160,17 @@ end
 
 -- Moses only resprays and registers a car the game counts as stolen. A car that refused the player isn't always
 -- counted so once it is taken. Set once and never held: registering clears it, and that must stay cleared.
+-- A tracker is a part in a slot, and Moses' garage asks for it before anything else (traced with the marshall).
+local function dropTracker(v)
+  local item = N(ITEM_IN_SLOT, v, TRACKER)
+  if item == 0 then return end
+  item = item & 0xFFFFFFFF
+  vh.remove_part(v, item)
+  vh.log(string.format("%s: tracker %08X taken off", nameOf(v), item))
+end
+
 local function markStolen(v, why)
+  dropTracker(v)
   local was = N("VEHICLE::IS_VEHICLE_STOLEN", v)
   N("VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER", v, false)
   local paint = N("VEHICLE::IS_VEHICLE_SPRAYABLE", v)
