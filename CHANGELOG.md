@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 (2026-12-17)
+
+- Vehicles the game's scripts don't let you paint can be painted once pushed into Moses' garage, or marked as stolen.
+- A second press pushes a long vehicle further in; undo goes back to where it first stood.
+
 ## 1.4.0 (2026-12-17)
 
 - Lock test: step through the lock states on one car to find the one with the slim jim and the wires. The mod keeps it.

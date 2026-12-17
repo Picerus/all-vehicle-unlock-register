@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.4.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.5.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -75,7 +75,7 @@ local TEXT = {
   getin = {"Drive the vehicle first", "Najpierw siądź za kierownicą"},
   far = {"This only works at Moses' garage in Port Gellhorn", "To działa tylko pod garażem Mosesa w Port Gellhorn"},
   slow = {"Stop in front of the shutter, facing it", "Zatrzymaj się przodem do bramy"},
-  pushed = {"Pushed %d m. Respray, then register", "Wepchnięto o %d m. Przemaluj, potem zarejestruj"},
+  pushed = {"Pushed %d m. Not inside yet? Press again", "Wepchnięto o %d m. Jeszcze nie w środku? Naciśnij ponownie"},
   noundo = {"Nothing to undo", "Nie ma czego cofać"},
   samekey = {"Both keys are the same: the Moses key is off", "Oba klawisze są takie same: klawisz Mosesa nie działa"},
 }
@@ -89,6 +89,7 @@ local LOCKED_FOR_PED = "VEHICLE::_0x88EA2F09E464074E"
 local NEEDS_HOTWIRE = "VEHICLE::_0xE0EF4FFB6A7C23C7"    -- powertrain flag 13
 local FORCE_LOCKED = "VEHICLE::_0xEF7185CF3B34C7C6"     -- powertrain flag 12: refuses even the owner
 local IS_KEY_LOCKED = "TASK::_0x4ED3FB8C7EAA94AF"       -- flag 12 or 13
+local CAN_RESPRAY = "_UNNAMED::_0x83EC5DAEB55542D8"                          -- SET_CAN_RESPRAY_VEHICLE: scripts turn it off for some cars
 local HAS_FLAG_19 = "_UNNAMED::_0xD7975CEE62DF45D9"
 local function me() return N("PLAYER::PLAYER_PED_ID") end
 local function using(p) return N("PED::GET_VEHICLE_PED_IS_USING", p, false) end
@@ -157,8 +158,11 @@ end
 local function markStolen(v, why)
   local was = N("VEHICLE::IS_VEHICLE_STOLEN", v)
   N("VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER", v, false)
+  local paint = N("VEHICLE::IS_VEHICLE_SPRAYABLE", v)
   N("VEHICLE::SET_VEHICLE_IS_STOLEN", v, true)
-  vh.log(string.format("%s: %s stolen %s -> %s", why, nameOf(v), tostring(was), tostring(N("VEHICLE::IS_VEHICLE_STOLEN", v))))
+  N(CAN_RESPRAY, v, true)
+  vh.log(string.format("%s: %s stolen %s -> %s, can be painted %s -> %s", why, nameOf(v), tostring(was),
+    tostring(N("VEHICLE::IS_VEHICLE_STOLEN", v)), tostring(paint), tostring(N("VEHICLE::IS_VEHICLE_SPRAYABLE", v))))
 end
 local seatedAt   -- when the player sat down in the car they are in
 local function drove(p, now)
@@ -312,7 +316,7 @@ end)
 
 -- ---- Moses' garage -----------------------------------------------------------------------------------------
 
-local before   -- {v, at, heading} of the last push
+local before   -- {v, at, heading, when}: where the car stood before the first of a row of pushes
 
 local function moveTo(v, at, heading)
   N("ENTITY::SET_ENTITY_COORDS", v, at, false, false, false, false, -1.0)
@@ -328,7 +332,9 @@ local function pushIn()
   if dx * dx + dy * dy > MOSES_REACH * MOSES_REACH then return vh.notify(T"far") end
   if N("ENTITY::GET_ENTITY_SPEED", v) > 2.0 then return vh.notify(T"slow") end
   local heading = N("ENTITY::GET_ENTITY_HEADING", v)
-  before = {v = v, at = at, heading = heading}
+  local now = vh.ticks()
+  if before and before.v == v and now - before.when < NEXT_PRESS then before.when = now
+  else before = {v = v, at = at, heading = heading, when = now} end
   markStolen(v, "Moses")
   moveTo(v, N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", v, {x = 0, y = cfg.push, z = 0.1}), heading)
   N("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, ROLL, false)

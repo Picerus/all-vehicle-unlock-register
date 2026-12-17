@@ -5,7 +5,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 - **Unlock.** Some cars can't be stolen at all: no break-in, no prompt. The mod turns them into ordinary locked cars. You still break in and hotwire them yourself.
 - **Register.** Moses only opens his shutter for some vehicles. The mod pushes any vehicle through it, without the tyre glitch. Respray and register it there as usual.
 
-> Version 1.4.0: the unlock, the push into Moses' garage and the engine start work in game (VODKA, ViceHook 0.9.1, 2026-12-17). Which lock offers the slim jim and the wires is still being tested. Back up your saves first.
+> Version 1.5.0: the unlock and the engine start work in game (VODKA, ViceHook 0.9.1, 2026-12-17). The push into Moses' garage has not been tried in game yet. Which lock offers the slim jim and the wires is still being tested. Back up your saves first.
 
 ## Install
 
@@ -17,7 +17,7 @@ Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 | Key | What it does |
 |---|---|
 | Page Down | On foot, next to a car. First press: unblocks it, so you can break in. Second: the door opens. Third: you sit in it. You start the engine yourself. Each press within 30 seconds of the last. |
-| Page Up | In a vehicle, stopped in front of Moses' shutter and facing it: pushes it 6 m forward, into the garage. |
+| Page Up | In a vehicle, stopped in front of Moses' shutter and facing it: pushes it 6 m forward, into the garage. A long vehicle may need a second press. It also allows the vehicle to be painted. |
 
 If the mod says it finds no vehicle, pull the door handle first (F), then press Page Down: the mod remembers that car for 30 seconds.
 
