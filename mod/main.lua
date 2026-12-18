@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.8.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.9.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -317,7 +317,10 @@ vh.on_frame(function()
     return drove(p, now)
   end
   seatedAt = nil
-  if watchHandle(p, now) then describe(touched, "handle") end   -- every frame: pulling a handle is short
+  if watchHandle(p, now) then          -- every frame: pulling a handle is short
+    describe(touched, "handle")
+    listForTrace(touched)               -- the car whose handle was pulled is the one to trace
+  end
   if now < nextCheck then return end
   nextCheck = now + CHECK_EVERY
   holdState(now)

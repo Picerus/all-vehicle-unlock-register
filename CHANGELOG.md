@@ -2,6 +2,7 @@
 
 ## 1.9.0 (2026-12-18)
 
+- `trace.txt` also holds the car whose door handle you last pulled, anywhere.
 - `AVURKeyless.asi` 1.1.0: at Moses' garage, a vehicle too big for the gate script (the monster truck) is given the size of a buffalo6, so that the gate opens. Only for the vehicle the player is in, near the garage.
 
 ## 1.8.0 (2026-12-17)
