@@ -1,0 +1,5 @@
+# All Vehicle Unlock & Register: prices at Moses' garage (read every second, no restart needed)
+# scale ITEM|* PERCENT MIN : of an amount above MIN, only the part above MIN becomes PERCENT of itself
+# max   ITEM|* VALUE       : amounts above VALUE become VALUE
+# dump 1                   : write what the game reads to prices.txt
+scale * 50 5000

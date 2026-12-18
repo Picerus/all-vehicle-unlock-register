@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0 (2026-12-18)
+
+- `AVURKeyless.asi` 1.5.2: a lower registration price at Moses' garage. Of a price above 5,000 $, only half of the part above 5,000 $ is paid (monster truck: 32,150 -> 18,575 $). Rules in `pricecap.txt` (`scale`, `max`, `dump`), read every second.
+- README: what the mod does, and an installation guide in English and Polish.
+
 ## 1.11.0 (2026-12-18)
 
 - `AVURKeyless.asi` 1.3.0: at Moses' garage the vehicle you drove in shows no tags, so that a special vehicle such as the monster truck can be registered ("Can't make this your vehicle").

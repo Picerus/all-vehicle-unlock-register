@@ -1,4 +1,4 @@
-// AVURKeyless.asi 1.3.0: the parts of All Vehicle Unlock & Register that Lua can't do.
+// AVURKeyless.asi 1.5.2: the parts of All Vehicle Unlock & Register that Lua can't do.
 //
 // 1. Keyless cars.
 // Whether a car is keyless is bit 19 of its powertrain component's flags. There is a native that reads the bit and none
@@ -26,6 +26,9 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <mutex>
+#include <set>
+#include <vector>
 
 #include "minhook/include/MinHook.h"
 #include "sdk/natives.h"
@@ -231,6 +234,132 @@ std::wstring modFile(const wchar_t* name) {
 }
 std::wstring requestFile() { return modFile(L"keyless.txt"); }
 
+// Prices at Moses' garage. A cost line the game reads there is one cell: currency 0x7C407083
+// (dollars) in the low half, the amount in the high half. Rules in pricecap.txt, one a line:
+//   scale ITEM|* PERCENT MIN   of an amount above MIN, the part above MIN becomes PERCENT of itself
+//   max   ITEM|* VALUE         amounts above VALUE become VALUE
+//   dump  1                    write what the game reads to prices.txt
+// ITEM is 8 hex digits. Nothing changes away from Moses.
+constexpr uintptr_t kAcqRva = 0x3E8CFD0, kShopRva = 0x3E8DA70, kFillRva = 0x3E8CB50, kModsRva = 0x3E8D9A0;
+Handler g_acq, g_shop, g_fill, g_mods;
+struct Rule { bool scale; bool any; uint32_t item; int64_t a, b; };
+std::mutex g_priceLock;
+std::vector<Rule> g_rules;
+bool g_dump;
+std::vector<std::string> g_priceLines;
+std::set<std::string> g_priceSeen;
+std::set<uint64_t> g_ours;
+volatile LONG g_repriced;
+constexpr int kCells = 24, kDeep = 12;
+constexpr uint32_t kCash = 0x7C407083;   // the currency of every dollar price traced at Moses
+
+int64_t priced(uint32_t item, int64_t amount) {
+    for (const Rule& r : g_rules) {
+        if (!r.any && r.item != item) continue;
+        if (r.scale && amount > r.b) amount = r.b + (amount - r.b) * r.a / 100;   // only the part above MIN
+        if (!r.scale && amount > r.a) amount = r.a;
+    }
+    return amount;
+}
+
+void priceCall(const char* fn, NativeContext* c, Handler orig, int bufArg, bool shop) {
+    orig(c);
+    if (!g_carB || c->argc <= bufArg || !c->args[bufArg]) return;
+    const uint32_t item = static_cast<uint32_t>(c->args[0]);
+    uint64_t* cells = reinterpret_cast<uint64_t*>(c->args[bufArg]);
+    uint64_t v[kCells] = {};
+    if (!readMem(cells, v, sizeof(v))) return;
+    std::lock_guard<std::mutex> g(g_priceLock);
+    int changed = 0;
+    // A cost line is one cell: the currency in the low half, the amount in the high half. They sit in
+    // the filled struct and in the two arrays its cells 2 and 3 point at.
+    auto cut = [&](uint64_t* at, uint64_t was) {
+        if (static_cast<uint32_t>(was) != kCash) return;
+        const uint32_t amount = static_cast<uint32_t>(was >> 32);
+        if (amount < 1000 || amount > 50000000) return;
+        const uint32_t now = static_cast<uint32_t>(priced(item, amount));
+        if (now == amount) return;
+        const uint64_t key = reinterpret_cast<uint64_t>(at) ^ (static_cast<uint64_t>(amount) << 40);
+        if (g_ours.count(key)) return;   // a number this hook wrote already: never cut twice
+        if (g_ours.size() > 4096) g_ours.clear();
+        g_ours.insert(reinterpret_cast<uint64_t>(at) ^ (static_cast<uint64_t>(now) << 40));
+        *at = (static_cast<uint64_t>(now) << 32) | kCash;
+        changed++;
+    };
+    const bool reprice = (c->ret[0] & 0xFF) != 0;
+    if (reprice) for (int i = 0; i < kCells; i++) cut(&cells[i], v[i]);
+    uint64_t deref[2][kDeep] = {};
+    bool got[2] = {};
+    for (int k = 0; k < 2; k++) {
+        const uint64_t at = v[2 + k];
+        if (at < 0x10000 || (at >> 48)) continue;
+        got[k] = readMem(reinterpret_cast<void*>(at), deref[k], sizeof(deref[k]));
+        if (got[k] && reprice)
+            for (int i = 0; i < kDeep; i++) cut(reinterpret_cast<uint64_t*>(at) + i, deref[k][i]);
+    }
+    if (changed) InterlockedIncrement(&g_repriced);
+    if (!g_dump) return;
+    char b[1400];
+    int n = snprintf(b, sizeof(b), "%s %08X i%d ret%d%s:", fn, item, static_cast<int>(c->args[1]),
+                     static_cast<int>(c->ret[0] & 0xFF), changed ? " REPRICED" : "");
+    for (int i = 0; i < kCells && n < static_cast<int>(sizeof(b)) - 24; i++) {
+        const int32_t lo = static_cast<int32_t>(v[i]);
+        const uint32_t hi = static_cast<uint32_t>(v[i] >> 32);
+        n += hi ? snprintf(b + n, sizeof(b) - n, " %d:%08X'%08X", i, hi, static_cast<uint32_t>(lo))
+                : snprintf(b + n, sizeof(b) - n, " %d:%d", i, lo);
+    }
+    for (int k = 0; k < 2; k++) {
+        if (!got[k]) continue;
+        n += snprintf(b + n, sizeof(b) - n, " | *%d:", 2 + k);
+        for (int i = 0; i < kDeep && n < static_cast<int>(sizeof(b)) - 24; i++) {
+            const uint32_t lo = static_cast<uint32_t>(deref[k][i]), hi = static_cast<uint32_t>(deref[k][i] >> 32);
+            n += hi ? snprintf(b + n, sizeof(b) - n, " %08X'%08X", hi, lo) : snprintf(b + n, sizeof(b) - n, " %d", static_cast<int32_t>(lo));
+        }
+    }
+    std::string line(b);
+    if (g_priceLines.size() < 600 && g_priceSeen.insert(line).second) g_priceLines.push_back(line);
+}
+
+void acqHook(NativeContext* c) { priceCall("acquire", c, g_acq, 2, false); }
+void shopHook(NativeContext* c) { priceCall("shop", c, g_shop, 2, true); }
+void fillHook(NativeContext* c) { priceCall("fillout", c, g_fill, 1, false); }
+void modsHook(NativeContext* c) { priceCall("modifiers", c, g_mods, 1, false); }
+
+std::wstring modFile(const wchar_t* name);
+void readCaps() {
+    std::vector<Rule> rules;
+    bool dump = false;
+    if (FILE* f = _wfopen(modFile(L"pricecap.txt").c_str(), L"r")) {
+        char line[200];
+        while (fgets(line, sizeof(line), f)) {
+            char kind[16] = "", item[32] = "";
+            long long x = 0, y = 0;
+            const int got = sscanf(line, "%15s %31s %lld %lld", kind, item, &x, &y);
+            if (got >= 2 && !strcmp(kind, "dump")) dump = atoi(item) != 0;
+            const bool scale = !strcmp(kind, "scale");
+            if ((scale && got == 4 && x >= 0 && x <= 1000) || (!strcmp(kind, "max") && got >= 3 && x >= 0))
+                rules.push_back(Rule{scale, item[0] == '*', static_cast<uint32_t>(strtoul(item, nullptr, 16)), x, y});
+        }
+        fclose(f);
+    }
+    std::lock_guard<std::mutex> g(g_priceLock);
+    g_rules.swap(rules);
+    g_dump = dump;
+}
+void flushPrices() {
+    std::vector<std::string> lines;
+    {
+        std::lock_guard<std::mutex> g(g_priceLock);
+        lines.swap(g_priceLines);
+    }
+    if (lines.empty()) return;
+    if (FILE* f = _wfopen(modFile(L"prices.txt").c_str(), L"a")) {
+        for (auto& l : lines) fprintf(f, "%s\n", l.c_str());
+        fclose(f);
+    }
+}
+
+
 bool hookAt(uint8_t* target, void* detour, Handler* orig) {
     if (!isCode(target) || target[0] == 0xE9 || target[0] == 0xFF) return false;   // gone, or hooked by someone else
     return MH_CreateHook(target, detour, reinterpret_cast<void**>(orig)) == MH_OK && MH_EnableHook(target) == MH_OK;
@@ -242,8 +371,14 @@ bool hookMoses(uint8_t* base) {
     bool tags = hookAt(base + kAnyTagRva, reinterpret_cast<void*>(&anyTagHook), &g_anyTag) &&
                 hookAt(base + kAllTagsRva, reinterpret_cast<void*>(&allTagsHook), &g_allTags);
     if (!tags) log("AVURKeyless: the tag natives can't be hooked");
+    bool prices = hookAt(base + kAcqRva, reinterpret_cast<void*>(&acqHook), &g_acq) &&
+                  hookAt(base + kShopRva, reinterpret_cast<void*>(&shopHook), &g_shop) &&
+                  hookAt(base + kFillRva, reinterpret_cast<void*>(&fillHook), &g_fill) &&
+                  hookAt(base + kModsRva, reinterpret_cast<void*>(&modsHook), &g_mods);
+    log(prices ? "AVURKeyless: price lookups at Moses' garage hooked" : "AVURKeyless: the price natives can't be hooked");
     return dims || tags;
 }
+
 
 // The vehicle the player drove to Moses' garage, kept while the player is there.
 Vehicle g_mosesCar;
@@ -268,7 +403,7 @@ void scriptMain() {
     WIN32_FILE_ATTRIBUTE_DATA d;
     if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) last = d.ftLastWriteTime;  // an earlier run's
     const bool moses = ok && hookMoses(base);
-    log(ok ? "AVURKeyless 1.3.0 ready, Moses' garage %s" : "AVURKeyless 1.3.0: not the game build it knows: off%s",
+    log(ok ? "AVURKeyless 1.5.2 ready, Moses' garage %s" : "AVURKeyless 1.5.2: not the game build it knows: off%s",
         ok ? (moses ? "on" : "off (GET_MODEL_DIMENSIONS can't be hooked)") : "");
     LONG faked = 0;
     uint64_t told = 0;
@@ -279,6 +414,8 @@ void scriptMain() {
         WAIT(50);
         if (moses) {
             watchMoses();
+            static ULONGLONG capsAt = 0;
+            if (GetTickCount64() >= capsAt) capsAt = GetTickCount64() + 1000, readCaps(), flushPrices();
             if (!g_model) told = 0;
             if (g_untagged != untagged) {
                 if (untagged == 0) log("AVURKeyless: Moses' garage: tags of vehicle 0x%016llX hidden", static_cast<unsigned long long>(g_model));
@@ -289,6 +426,11 @@ void scriptMain() {
                 log("AVURKeyless: Moses' garage: vehicle 0x%016llX given a smaller size", static_cast<unsigned long long>(g_model));
             }
             faked = g_faked;
+            static LONG repriced = 0;
+            if (g_repriced != repriced) {
+                if (repriced == 0) log("AVURKeyless: Moses' garage: prices changed by pricecap.txt");
+                repriced = g_repriced;
+            }
         }
         if (ok) {
             Ped me = PLAYER::PLAYER_PED_ID();
