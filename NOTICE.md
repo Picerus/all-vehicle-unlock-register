@@ -12,3 +12,5 @@ and [VISE](https://github.com/letilav0/VISE). No code was copied from either.
 
 `plugin/sdk/` is ViceHook 0.9.1's plugin SDK (MIT), and `plugin/keyless.cpp` finds a vehicle's component the way
 ViceHook's `src/vehparts.cpp` does.
+
+`plugin/minhook/` is MinHook by Tsuda Kageyu (BSD 2-clause, see its LICENSE.txt).

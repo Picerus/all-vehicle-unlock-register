@@ -10,7 +10,7 @@ A Lua mod for GTA VI story mode (offline), running on [ViceHook](https://github.
 ## Install
 
 Download this repository (Code > Download ZIP). Copy the two files from its `mod` folder to `scripts\all-vehicle-unlock-register\` in your `mods` folder, next to `ViceMenu.asi`.
-Copy `AVURKeyless.asi` into the `mods` folder itself, beside `ViceMenu.asi`. It is optional: it turns unblocked keyless cars into ordinary ones, for the slim jim and the wires instead of the key cloner. It only works with game build 1.0.2.1 and leaves other builds alone.
+Copy `AVURKeyless.asi` into the `mods` folder itself, beside `ViceMenu.asi`. It is optional: it turns unblocked keyless cars into ordinary ones, for the wires instead of the key cloner, and lets vehicles too big for Moses' gate, such as the monster truck, through it. It only works with game build 1.0.2.1 and leaves other builds alone.
 Start the game, or use ViceMenu (F4) > Lua mods > Reload Lua mods.
 
 ## Use
