@@ -1,4 +1,4 @@
-// AVURKeyless.asi 1.2.0: the parts of All Vehicle Unlock & Register that Lua can't do.
+// AVURKeyless.asi 1.3.0: the parts of All Vehicle Unlock & Register that Lua can't do.
 //
 // 1. Keyless cars.
 // Whether a car is keyless is bit 19 of its powertrain component's flags. There is a native that reads the bit and none
@@ -11,10 +11,14 @@
 // 2. Moses' garage. Its gate script asks GET_MODEL_DIMENSIONS for the player's vehicle and gives up on one too big
 // (traced 2026-12-18: the marshall stops there, the buffalo6 goes on). Near the garage, for the model of the vehicle
 // the player is in, the hook gives the buffalo6's box in place of a larger one. Everything else gets the real answer.
+// Its register menu then asks _DOES_VEHICLE_HAVE_ANY_TAG about it a dozen times: the marshall has the tags it looks for
+// ("Can't make this your vehicle"), the buffalo6 none. For that one vehicle, while the player is at the garage, both
+// tag natives answer false. The vehicle is the last one the player drove there: in the menu the player is out of it.
 //
 // 3. Cars at dealers and shops. The game doesn't let the player pull their handle, and GET_CLOSEST_VEHICLE skips them,
 // so the Lua mod can't find them. The game shows them as the player's interaction target ("belongs to ...") instead,
-// a native that writes through a pointer, which Lua can't call. On Page Down the plugin takes the steps the Lua mod
+// a native that writes through a pointer, which Lua can't call. When the game doesn't show it so either (seen
+// 2026-12-18 at Vice Auto Customs), a line of sight probe in front of the player finds it. On Page Down the plugin takes the steps the Lua mod
 // takes: 1 a lock to break, 2 the door open, 3 the player in the seat. It also logs the car and writes its numbers to
 // trace.txt, for ViceHook's "trace find".
 #include <windows.h>
@@ -48,8 +52,24 @@ constexpr float kMosesX = -6444.6f, kMosesY = 3276.8f, kMosesReach = 45.0f;
 struct NativeContext { uint64_t* args; uint64_t* ret; int32_t argc; int32_t retc; };   // ViceHook's src/core.h
 using Handler = void (*)(NativeContext*);
 Handler g_dims;
-volatile uint64_t g_model;   // the model to make smaller, 0 for none: set by scriptMain, read by the hook
-volatile LONG g_faked;
+constexpr uintptr_t kAnyTagRva = 0x4A80E20, kAllTagsRva = 0x4A80DB0;   // build 1.0.2.1 (VISE)
+volatile uint64_t g_model;   // the model to make smaller, 0 for none: set by scriptMain, read by the hooks
+volatile uint64_t g_carA, g_carB;   // the vehicle whose tags are hidden: the two cells of its entity, 0 for none
+volatile LONG g_faked, g_untagged;
+Handler g_anyTag, g_allTags;
+
+bool isMosesCar(NativeContext* c) {
+    return g_carB && c->argc >= 2 && c->args[0] == g_carA && c->args[1] == g_carB;
+}
+void anyTagHook(NativeContext* c) {
+    if (!isMosesCar(c)) return g_anyTag(c);
+    c->ret[0] = 0;
+    InterlockedIncrement(&g_untagged);
+}
+void allTagsHook(NativeContext* c) {
+    if (!isMosesCar(c)) return g_allTags(c);
+    c->ret[0] = 0;
+}
 
 void dimsHook(NativeContext* c) {
     const uint64_t want = g_model;
@@ -142,6 +162,30 @@ Vehicle interactionTarget() {
     return e.valid() && ENTITY::DOES_ENTITY_EXIST(e) && ENTITY::IS_ENTITY_A_VEHICLE(e) ? e : Entity{};
 }
 
+// A vehicle the Lua mod finds itself: it handles those.
+bool luaSees(const Ped& me) {
+    Vector3 at = ENTITY::GET_ENTITY_COORDS(me, TRUE);
+    for (int flags : {70, 127, 0, 1023, 16383, 32767, 65535, 0x7FFFFFFF})
+        if (VEHICLE::GET_CLOSEST_VEHICLE(at, 8.0f, 0, flags).valid()) return true;
+    return false;
+}
+
+// The vehicle in front of the player, by line of sight.
+Vehicle probeAhead(const Ped& me) {
+    for (float side : {0.0f, -0.8f, 0.8f}) {
+        Vector3 from = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me, Vector3{side * 0.3f, 0.2f, 0.3f});
+        Vector3 to = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me, Vector3{side, 3.5f, 0.0f});
+        int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(from, to, -1, me, 7);
+        BOOL hit = FALSE;
+        Vector3 end{}, normal{};
+        Entity e{};
+        SHAPETEST::GET_SHAPE_TEST_RESULT(h, reinterpret_cast<Any>(&hit), reinterpret_cast<Any>(&end),
+                                         reinterpret_cast<Any>(&normal), reinterpret_cast<Any>(&e), FALSE);
+        if (hit && e.valid() && ENTITY::DOES_ENTITY_EXIST(e) && ENTITY::IS_ENTITY_A_VEHICLE(e)) return e;
+    }
+    return Entity{};
+}
+
 void describeFocus(const Vehicle& v) {
     const uint64_t model = vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v);
     const uint32_t item = vh::invoke<uint32_t>(0xDE8970004F3DF5DEull, v);   // _GET_CURRENT_VEHICLE_ITEM
@@ -187,24 +231,32 @@ std::wstring modFile(const wchar_t* name) {
 }
 std::wstring requestFile() { return modFile(L"keyless.txt"); }
 
-bool hookDims(uint8_t* base) {
-    uint8_t* target = base + kDimsRva;
+bool hookAt(uint8_t* target, void* detour, Handler* orig) {
     if (!isCode(target) || target[0] == 0xE9 || target[0] == 0xFF) return false;   // gone, or hooked by someone else
-    if (MH_Initialize() != MH_OK) return false;
-    return MH_CreateHook(target, reinterpret_cast<void*>(&dimsHook), reinterpret_cast<void**>(&g_dims)) == MH_OK &&
-           MH_EnableHook(target) == MH_OK;
+    return MH_CreateHook(target, detour, reinterpret_cast<void**>(orig)) == MH_OK && MH_EnableHook(target) == MH_OK;
 }
 
-// The model of the vehicle the player is in, when it is near Moses' garage; else 0.
-uint64_t modelAtMoses() {
+bool hookMoses(uint8_t* base) {
+    if (MH_Initialize() != MH_OK) return false;
+    bool dims = hookAt(base + kDimsRva, reinterpret_cast<void*>(&dimsHook), &g_dims);
+    bool tags = hookAt(base + kAnyTagRva, reinterpret_cast<void*>(&anyTagHook), &g_anyTag) &&
+                hookAt(base + kAllTagsRva, reinterpret_cast<void*>(&allTagsHook), &g_allTags);
+    if (!tags) log("AVURKeyless: the tag natives can't be hooked");
+    return dims || tags;
+}
+
+// The vehicle the player drove to Moses' garage, kept while the player is there.
+Vehicle g_mosesCar;
+void watchMoses() {
     Ped me = PLAYER::PLAYER_PED_ID();
-    if (!me.valid()) return 0;
-    Vehicle v = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
-    if (!v.valid()) return 0;
-    Vector3 at = ENTITY::GET_ENTITY_COORDS(v, TRUE);
+    Vector3 at = me.valid() ? ENTITY::GET_ENTITY_COORDS(me, TRUE) : Vector3{};
     float dx = at.x - kMosesX, dy = at.y - kMosesY;
-    if (dx * dx + dy * dy > kMosesReach * kMosesReach) return 0;
-    return vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v);   // GET_ENTITY_MODEL: the whole 64-bit key
+    const bool there = me.valid() && dx * dx + dy * dy <= kMosesReach * kMosesReach;
+    Vehicle v = there ? PED::GET_VEHICLE_PED_IS_USING(me, FALSE) : Entity{};
+    if (v.valid()) g_mosesCar = v;
+    if (!there || (g_mosesCar.valid() && !ENTITY::DOES_ENTITY_EXIST(g_mosesCar))) g_mosesCar = Entity{};
+    g_carA = g_mosesCar.a, g_carB = g_mosesCar.b;
+    g_model = g_mosesCar.valid() ? vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, g_mosesCar) : 0;   // the whole 64-bit key
 }
 
 void scriptMain() {
@@ -215,17 +267,23 @@ void scriptMain() {
     FILETIME last{};
     WIN32_FILE_ATTRIBUTE_DATA d;
     if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) last = d.ftLastWriteTime;  // an earlier run's
-    const bool moses = ok && hookDims(base);
-    log(ok ? "AVURKeyless 1.1.0 ready, Moses' garage %s" : "AVURKeyless 1.1.0: not the game build it knows: off%s",
+    const bool moses = ok && hookMoses(base);
+    log(ok ? "AVURKeyless 1.3.0 ready, Moses' garage %s" : "AVURKeyless 1.3.0: not the game build it knows: off%s",
         ok ? (moses ? "on" : "off (GET_MODEL_DIMENSIONS can't be hooked)") : "");
     LONG faked = 0;
     uint64_t told = 0;
+    LONG untagged = 0;
     bool focusOn = false;
+    ULONGLONG nextProbe = 0;
     for (;;) {
         WAIT(50);
         if (moses) {
-            g_model = modelAtMoses();
+            watchMoses();
             if (!g_model) told = 0;
+            if (g_untagged != untagged) {
+                if (untagged == 0) log("AVURKeyless: Moses' garage: tags of vehicle 0x%016llX hidden", static_cast<unsigned long long>(g_model));
+                untagged = g_untagged;
+            }
             if (g_faked != faked && g_model != told) {
                 told = g_model;
                 log("AVURKeyless: Moses' garage: vehicle 0x%016llX given a smaller size", static_cast<unsigned long long>(g_model));
@@ -237,6 +295,10 @@ void scriptMain() {
             const bool seated = me.valid() && PED::IS_PED_SITTING_IN_ANY_VEHICLE(me);
             Vehicle v = seated ? Entity{} : interactionTarget();
             const ULONGLONG now = GetTickCount64();
+            if (!seated && !v.valid() && now >= nextProbe) {
+                nextProbe = now + 250;
+                if (!luaSees(me)) v = probeAhead(me);
+            }
             if (v.valid()) {
                 if (v != g_focus) describeFocus(v);
                 g_focus = v, g_focusAt = now;

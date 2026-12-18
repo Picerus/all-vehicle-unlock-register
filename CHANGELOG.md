@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0 (2026-12-18)
+
+- `AVURKeyless.asi` 1.3.0: at Moses' garage the vehicle you drove in shows no tags, so that a special vehicle such as the monster truck can be registered ("Can't make this your vehicle").
+- Cars at dealers are also found by a line of sight probe in front of the player.
+
 ## 1.10.0 (2026-12-18)
 
 - `AVURKeyless.asi` 1.2.0: Page Down also works on cars at dealers and shops, which the game shows as "belongs to ..." and the Lua mod can't see. Logs them and writes their numbers to `trace.txt`.
