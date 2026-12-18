@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0 (2026-12-18)
+
+- All 13 languages of the game: English, French, German, Italian, Spanish (Spain and Mexico), Portuguese (Brazil), Polish, Russian, Korean, Japanese, Traditional and Simplified Chinese.
+- By default the mod uses the game's language (Automatic) and follows it when it changes. A language picked in the menu is kept.
+- `AVURKeyless.asi` 1.6.0: its Page Down messages come in the same language (`notify.txt`, written by the Lua mod).
+
 ## 1.12.0 (2026-12-18)
 
 - `AVURKeyless.asi` 1.5.2: a lower registration price at Moses' garage. Of a price above 5,000 $, only half of the part above 5,000 $ is paid (monster truck: 32,150 -> 18,575 $). Rules in `pricecap.txt` (`scale`, `max`, `dump`), read every second.

@@ -7,9 +7,7 @@ A mod for GTA VI story mode (offline), running on [ViceHook](https://github.com/
 
 The mod doesn't open cars for you. You still break in (smash the window or use the slim jim) and hotwire the engine with the wires minigame. It only makes those cars possible to steal.
 
-Polish description below: [Po polsku](#po-polsku).
-
-> **Status, version 1.12.0 (2026-12-18).** Tested in game on VODKA with ViceHook 0.9.1 and game build 1.0.2.1:
+> **Status, version 1.13.0 (2026-12-18).** Tested in game on VODKA with ViceHook 0.9.1 and game build 1.0.2.1:
 > - stealing the track cars, the monster truck (Vapid Marshall), the Bandito, an off-roader and cars parked at dealers;
 > - driving the monster truck into Moses' garage, and its repair, respray and Register screen;
 > - the registration price of the monster truck going from 32,150 to 18,575 $;
@@ -48,7 +46,7 @@ The price change works only at Moses' garage and only on dollar prices. It would
 Requirements: GTA VI PC (for example VODKA), game build **1.0.2.1**, and [ViceHook](https://github.com/0x000NULL/vicehook) 0.9.0 or newer with ViceMenu installed. Your `mods` folder must already contain `ViceHook.dll` and `ViceMenu.asi`.
 
 1. **Back up your saves.**
-2. Download `all-vehicle-unlock-register-1.12.0.zip` from [Releases](https://github.com/Picerus/all-vehicle-unlock-register/releases).
+2. Download `all-vehicle-unlock-register-1.13.0.zip` from [Releases](https://github.com/Picerus/all-vehicle-unlock-register/releases).
 3. Open the zip. It contains a `mods` folder. Extract it into your game folder, the one that already has `mods` (for example `E:\GAMES\Vodka\`), and let it merge. You should end up with:
    ```
    mods\
@@ -60,7 +58,7 @@ Requirements: GTA VI PC (for example VODKA), game build **1.0.2.1**, and [ViceHo
        README.md, CHANGELOG.md, LICENSE
    ```
 4. Start the game. `AVURKeyless.asi` loads only at game start, so restart the game after every install or update.
-5. Check `mods\ViceHook.log`. It should contain `AVURKeyless 1.5.2 ready, Moses' garage on`. In game, ViceMenu (F4) > Lua mods should list **All Vehicle Unlock & Register**.
+5. Check `mods\ViceHook.log`. It should contain `AVURKeyless 1.6.0 ready, Moses' garage on`. In game, ViceMenu (F4) > Lua mods should list **All Vehicle Unlock & Register**.
 
 **Updating:** overwrite the files as above. Your `settings.txt` (language, keys) stays. `pricecap.txt` is overwritten, so copy it aside first if you changed it.
 
@@ -74,13 +72,19 @@ Requirements: GTA VI PC (for example VODKA), game build **1.0.2.1**, and [ViceHo
 
 On another game build the plugin turns itself off.
 
+## Languages
+
+The mod speaks all 13 languages the game has: English, French, German, Italian, Spanish (Spain), Spanish (Mexico), Portuguese (Brazil), Polish, Russian, Korean, Japanese, Traditional Chinese and Simplified Chinese.
+
+By default the mod uses the game's language, and follows it if you change it in the game's settings. You can pick another one in the mod's menu (Language).
+
 ## Settings
 
 ViceMenu (F4) > Lua mods > All Vehicle Unlock & Register:
 
 | Option | Default |
 |---|---|
-| Language: English / Polski | English |
+| Language | Automatic: the game's language |
 | Unlock unstealable cars by itself | on |
 | Push distance (3 to 14 m) | 6 m |
 | Key: unlock | Page Down |
@@ -102,38 +106,6 @@ Delete both lines to get the game's own prices back.
 - Some mission cars are locked on purpose. If a mission misbehaves, turn the automatic unlock off.
 - Not every vehicle has been tried. If one refuses, attach `mods\ViceHook.log` and `parts.txt` from the mod's folder to a bug report on [Issues](https://github.com/Picerus/all-vehicle-unlock-register/issues).
 - The plugin only knows game build 1.0.2.1. On another build it turns itself off.
-
-## Po polsku
-
-Mod do trybu fabularnego (offline) GTA VI, działa na ViceHook 0.9.0 lub nowszym.
-
-**Odblokowanie.** Pozwala ukraść pojazdy, których gra normalnie nie daje ruszyć: auta z toru, monster trucka, auta pod salonami, Bandito i podobne. Mod niczego sam nie otwiera. Nadal wybijasz szybę albo używasz wytrycha i odpalasz silnik na kable w minigrze.
-- Podchodzisz do takiego auta, a mod sam robi z niego zwykłe zamknięte auto. Można to wyłączyć w menu.
-- **Page Down** (pieszo, obok auta), kolejne naciśnięcia w ciągu 30 s:
-  1. zamek do włamania,
-  2. otwarte drzwi,
-  3. miejsce za kierownicą.
-- **Page Down za kierownicą** odpala silnik, jeśli auto dalej chce klucza.
-- Jeśli mod nie widzi auta (np. pod salonem), złap za klamkę (F) albo po prostu na nie popatrz.
-- Auta bezkluczykowe dostają wytrych i kable zamiast klonowania klucza.
-- Po pierwszej jeździe auto jest oznaczone jako kradzione, a nadajnik zdjęty.
-
-**Rejestracja u Mosesa (Port Gellhorn).**
-- Brama otwiera się dla każdego pojazdu, także dla monster trucka.
-- Znika komunikat „Can't make this your vehicle”, więc naprawa, respray i **Register** działają dla każdego pojazdu.
-- **Page Up** (przodem do bramy, na postoju) wpycha pojazd do garażu.
-- Jeśli Moses mówi „no heat”, wybierz w menu „Przygotuj mój pojazd dla Mosesa”.
-- **Cena rejestracji:** do 5000 $ (cena z cennika gry, przed podatkiem) bez zmian. Z nadwyżki ponad 5000 $ płacisz połowę, a gra dolicza jeszcze swój podatek. Monster truck kosztuje 18 575 $ zamiast 32 150 $. Ustawienie jest w `pricecap.txt` i działa bez restartu gry.
-
-**Instalacja.**
-1. Zrób kopię zapisów.
-2. Pobierz zip z [Releases](https://github.com/Picerus/all-vehicle-unlock-register/releases).
-3. Wypakuj zawarty w nim folder `mods` do folderu gry (tam, gdzie już jest `mods`, np. `E:\GAMES\Vodka\`), z nadpisaniem.
-4. **Uruchom grę od nowa.** Wtyczka `AVURKeyless.asi` ładuje się tylko przy starcie.
-
-Wymagane: wersja gry 1.0.2.1, ViceHook z ViceMenu. Język, klawisze i odległość wepchnięcia zmienisz w ViceMenu (F4) > Lua mods.
-
-**Ograniczenia:** limit 1/1 zarejestrowanych aut na postać zostaje. Nie każdy pojazd był sprawdzony. Zgłoszenia, z plikami `ViceHook.log` i `parts.txt`, można dodać w Issues.
 
 ## Develop
 

@@ -70,7 +70,14 @@ check("rolls in slowly", fake.called("VEHICLE::SET_VEHICLE_FORWARD_SPEED")[1].ar
 fake.press("PAGEUP"); check("a big one: pushed further by a second press", math.abs(v.pos.x + 6450) < 0.01)
 fake.select(P, "Undo the last push"); check("undo, back to the start", v.pos.x == -6438)
 fake.select(P, "Push distance"); fake.press("PAGEUP"); check("distance setting", math.abs(v.pos.x + 6445) < 0.01)
-fake.select(P, "Language"); check("Polish menu", fake.item(P, "Odblokuj auto obok mnie"))
+check("English while the game is in English", fake.item(P, "Unlock the car next to me") and fake.files["notify.txt"]:find("^1/3 Unblocked"))
+n["LOCALIZATION::GET_CURRENT_LANGUAGE"] = function() return 2 end
+fake.frame(400); check("follows the game: German", fake.item(P, "Fahrzeug neben mir entsperren") and fake.files["notify.txt"]:find("^1/3 Entsperrt"))
+n["LOCALIZATION::GET_CURRENT_LANGUAGE"] = function() return 10 end
+fake.reload(); check("starts in the game's language: Japanese", fake.item(P, "隣の車両のロックを解除"))
+n["LOCALIZATION::GET_CURRENT_LANGUAGE"] = nil
+for _ = 1, 8 do fake.select(P, fake.page(P).items[#fake.page(P).items].label) end
+check("Polish menu, chosen by hand", fake.item(P, "Odblokuj auto obok mnie") and fake.files["settings.txt"]:find("lang=pl"))
 fake.reload(); check("settings kept", fake.item(P, "Samo odblokowuj auta nie do ukradzenia").on == false)
 fake.select(P, "Klawisz: garaż Mosesa"); check("same key: said so, unlock still works", fake.last_note():find("takie same"))
 print("PASS " .. pass)

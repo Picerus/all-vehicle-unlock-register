@@ -1,4 +1,4 @@
-// AVURKeyless.asi 1.5.2: the parts of All Vehicle Unlock & Register that Lua can't do.
+// AVURKeyless.asi 1.6.0: the parts of All Vehicle Unlock & Register that Lua can't do.
 //
 // 1. Keyless cars.
 // Whether a car is keyless is bit 19 of its powertrain component's flags. There is a native that reads the bit and none
@@ -200,6 +200,31 @@ void describeFocus(const Vehicle& v) {
     writeText(L"trace.txt", b);
 }
 
+// The Page Down texts, in the language the Lua mod uses: three lines of notify.txt (UTF-8), English without it.
+std::wstring modFile(const wchar_t* name);
+std::string g_stepTexts[3] = {"1/3 Unblocked. Pull the handle and break in. If it refuses, press again",
+                              "2/3 Door open, get in. If it refuses, press again", "3/3 You're in"};
+FILETIME g_textsAt{};
+void readTexts() {
+    const std::wstring path = modFile(L"notify.txt");
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d) || CompareFileTime(&d.ftLastWriteTime, &g_textsAt) == 0) return;
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return;
+    g_textsAt = d.ftLastWriteTime;
+    char line[600];
+    for (int i = 0; i < 3 && fgets(line, sizeof(line), f); i++) {
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (n) g_stepTexts[i] = line;
+    }
+    fclose(f);
+}
+const char* stepText(int i) {
+    readTexts();
+    return g_stepTexts[i].c_str();
+}
+
 // Page Down at a car the Lua mod can't see.
 void stepOn(const Vehicle& v) {
     Ped me = PLAYER::PLAYER_PED_ID();
@@ -212,14 +237,14 @@ void stepOn(const Vehicle& v) {
     VEHICLE::SET_VEHICLE_UNDRIVEABLE(v, FALSE);
     if (g_step == 1) {
         VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 7);
-        showNotification("1/3 Unblocked. Pull the handle and break in. If it refuses, press again");
+        showNotification(stepText(0));
     } else {
         VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 1);
         if (g_step == 2) {
-            showNotification("2/3 Door open, get in. If it refuses, press again");
+            showNotification(stepText(1));
         } else {
             PED::SET_PED_INTO_VEHICLE(me, v, -1);
-            showNotification("3/3 You're in");
+            showNotification(stepText(2));
             g_step = 0;
         }
     }
@@ -403,7 +428,7 @@ void scriptMain() {
     WIN32_FILE_ATTRIBUTE_DATA d;
     if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) last = d.ftLastWriteTime;  // an earlier run's
     const bool moses = ok && hookMoses(base);
-    log(ok ? "AVURKeyless 1.5.2 ready, Moses' garage %s" : "AVURKeyless 1.5.2: not the game build it knows: off%s",
+    log(ok ? "AVURKeyless 1.6.0 ready, Moses' garage %s" : "AVURKeyless 1.6.0: not the game build it knows: off%s",
         ok ? (moses ? "on" : "off (GET_MODEL_DIMENSIONS can't be hooked)") : "");
     LONG faked = 0;
     uint64_t told = 0;
