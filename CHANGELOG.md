@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 (2026-12-18)
+
+- `AVURKeyless.asi` 1.2.0: Page Down also works on cars at dealers and shops, which the game shows as "belongs to ..." and the Lua mod can't see. Logs them and writes their numbers to `trace.txt`.
+- The Moses log line comes once per visit.
+
 ## 1.9.0 (2026-12-18)
 
 - `trace.txt` also holds the car whose door handle you last pulled, anywhere.

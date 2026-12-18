@@ -1,4 +1,4 @@
--- All Vehicle Unlock & Register 1.9.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
+-- All Vehicle Unlock & Register 1.10.0, a Lua mod for ViceMenu (ViceHook 0.9.0 or newer). Offline story mode only.
 --
 -- Unlock:   cars the game refuses to let you steal become ordinary locked cars. Breaking in and hotwiring stay yours.
 -- Register: gets any vehicle through the shutter of Moses' garage, where the game's own respray and registration
@@ -242,7 +242,10 @@ local function unlock()
   if not p then return end
   if sitting(p) then return startEngine(p) end
   local v, how = closest(p, KEY_REACH)
-  if not v then return vh.notify(T"nocar") end
+  if not v then
+    if (vh.read_file("focus.txt") or ""):sub(1, 1) == "1" then return end   -- AVURKeyless.asi takes this one
+    return vh.notify(T"nocar")
+  end
   local now = vh.ticks()
   step = last ~= nil and last == v and now - lastAt < NEXT_PRESS and step + 1 or 1
   last, lastAt = v, now

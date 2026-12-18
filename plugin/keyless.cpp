@@ -1,4 +1,4 @@
-// AVURKeyless.asi 1.1.0: the parts of All Vehicle Unlock & Register that Lua can't do.
+// AVURKeyless.asi 1.2.0: the parts of All Vehicle Unlock & Register that Lua can't do.
 //
 // 1. Keyless cars.
 // Whether a car is keyless is bit 19 of its powertrain component's flags. There is a native that reads the bit and none
@@ -11,6 +11,12 @@
 // 2. Moses' garage. Its gate script asks GET_MODEL_DIMENSIONS for the player's vehicle and gives up on one too big
 // (traced 2026-12-18: the marshall stops there, the buffalo6 goes on). Near the garage, for the model of the vehicle
 // the player is in, the hook gives the buffalo6's box in place of a larger one. Everything else gets the real answer.
+//
+// 3. Cars at dealers and shops. The game doesn't let the player pull their handle, and GET_CLOSEST_VEHICLE skips them,
+// so the Lua mod can't find them. The game shows them as the player's interaction target ("belongs to ...") instead,
+// a native that writes through a pointer, which Lua can't call. On Page Down the plugin takes the steps the Lua mod
+// takes: 1 a lock to break, 2 the door open, 3 the player in the seat. It also logs the car and writes its numbers to
+// trace.txt, for ViceHook's "trace find".
 #include <windows.h>
 
 #include <cstdio>
@@ -64,6 +70,18 @@ void dimsHook(NativeContext* c) {
     InterlockedIncrement(&g_faked);   // the buffalo6's box stays in place
 }
 
+// Cars at dealers
+volatile LONG g_pageDown;
+Vehicle g_focus;          // the vehicle the game shows as the interaction target, script thread only
+ULONGLONG g_focusAt;      // when it last was
+Vehicle g_stepCar;
+int g_step;
+ULONGLONG g_stepAt;
+
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
+    if (key == VK_NEXT && !isUpNow && !wasDownBefore) InterlockedExchange(&g_pageDown, 1);
+}
+
 HMODULE g_module;
 
 template <class... A>
@@ -108,12 +126,66 @@ void makeOrdinary(uint8_t* base, const Entity& v) {
     log("AVURKeyless: %s (flags were 0x%08X)", still ? "the game still says keyless" : "keyless -> ordinary", flags);
 }
 
-std::wstring requestFile() {
+std::wstring modFile(const wchar_t* name);
+
+void writeText(const wchar_t* name, const char* text) {
+    if (FILE* f = _wfopen(modFile(name).c_str(), L"w")) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+Vehicle interactionTarget() {
+    Entity e{};
+    if (!PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY(PLAYER::GET_PLAYER_INDEX(), reinterpret_cast<Any>(&e), FALSE, FALSE))
+        return Entity{};
+    return e.valid() && ENTITY::DOES_ENTITY_EXIST(e) && ENTITY::IS_ENTITY_A_VEHICLE(e) ? e : Entity{};
+}
+
+void describeFocus(const Vehicle& v) {
+    const uint64_t model = vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v);
+    const uint32_t item = vh::invoke<uint32_t>(0xDE8970004F3DF5DEull, v);   // _GET_CURRENT_VEHICLE_ITEM
+    log("AVURKeyless: target car 0x%016llX: lock %d, script-owned %d, keyless %d", static_cast<unsigned long long>(model),
+        VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS(v), ENTITY::IS_ENTITY_A_MISSION_ENTITY(v) ? 1 : 0,
+        vh::invoke<bool>(kIsKeyless, v) ? 1 : 0);
+    char b[80];
+    snprintf(b, sizeof(b), "0x%08X 0x%08X 0x%08X\n", static_cast<uint32_t>(v.b), static_cast<uint32_t>(model), item);
+    writeText(L"trace.txt", b);
+}
+
+// Page Down at a car the Lua mod can't see.
+void stepOn(const Vehicle& v) {
+    Ped me = PLAYER::PLAYER_PED_ID();
+    const ULONGLONG now = GetTickCount64();
+    g_step = g_stepCar == v && now - g_stepAt < 30000 ? g_step + 1 : 1;
+    g_stepCar = v, g_stepAt = now;
+    const int was = VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS(v);
+    VEHICLE::_0x88EA2F09E464074E(v, me, FALSE);   // not locked for the player
+    VEHICLE::SET_DONT_ALLOW_PLAYER_TO_ENTER_VEHICLE_IF_LOCKED_FOR_PLAYER(v, FALSE);
+    VEHICLE::SET_VEHICLE_UNDRIVEABLE(v, FALSE);
+    if (g_step == 1) {
+        VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 7);
+        showNotification("1/3 Unblocked. Pull the handle and break in. If it refuses, press again");
+    } else {
+        VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 1);
+        if (g_step == 2) {
+            showNotification("2/3 Door open, get in. If it refuses, press again");
+        } else {
+            PED::SET_PED_INTO_VEHICLE(me, v, -1);
+            showNotification("3/3 You're in");
+            g_step = 0;
+        }
+    }
+    log("AVURKeyless: target car step %d: lock %d -> %d", g_step ? g_step : 3, was, VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS(v));
+}
+
+std::wstring modFile(const wchar_t* name) {
     wchar_t p[MAX_PATH] = L"";
     GetModuleFileNameW(g_module, p, MAX_PATH);
     std::wstring s = p;
-    return s.substr(0, s.find_last_of(L"\\/") + 1) + L"scripts\\all-vehicle-unlock-register\\keyless.txt";
+    return s.substr(0, s.find_last_of(L"\\/") + 1) + L"scripts\\all-vehicle-unlock-register\\" + name;
 }
+std::wstring requestFile() { return modFile(L"keyless.txt"); }
 
 bool hookDims(uint8_t* base) {
     uint8_t* target = base + kDimsRva;
@@ -147,14 +219,34 @@ void scriptMain() {
     log(ok ? "AVURKeyless 1.1.0 ready, Moses' garage %s" : "AVURKeyless 1.1.0: not the game build it knows: off%s",
         ok ? (moses ? "on" : "off (GET_MODEL_DIMENSIONS can't be hooked)") : "");
     LONG faked = 0;
+    uint64_t told = 0;
+    bool focusOn = false;
     for (;;) {
         WAIT(50);
         if (moses) {
             g_model = modelAtMoses();
-            if (g_faked != faked) {
-                faked = g_faked;
+            if (!g_model) told = 0;
+            if (g_faked != faked && g_model != told) {
+                told = g_model;
                 log("AVURKeyless: Moses' garage: vehicle 0x%016llX given a smaller size", static_cast<unsigned long long>(g_model));
             }
+            faked = g_faked;
+        }
+        if (ok) {
+            Ped me = PLAYER::PLAYER_PED_ID();
+            const bool seated = me.valid() && PED::IS_PED_SITTING_IN_ANY_VEHICLE(me);
+            Vehicle v = seated ? Entity{} : interactionTarget();
+            const ULONGLONG now = GetTickCount64();
+            if (v.valid()) {
+                if (v != g_focus) describeFocus(v);
+                g_focus = v, g_focusAt = now;
+            }
+            const bool on = g_focus.valid() && now - g_focusAt < 3000 && ENTITY::DOES_ENTITY_EXIST(g_focus);
+            if (on != focusOn) {   // tells the Lua mod not to answer Page Down with "no vehicle"
+                focusOn = on;
+                writeText(L"focus.txt", on ? "1\n" : "0\n");
+            }
+            if (InterlockedExchange(&g_pageDown, 0) && on && !seated) stepOn(g_focus);
         }
         if (!ok || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) continue;
         if (CompareFileTime(&d.ftLastWriteTime, &last) == 0) continue;
@@ -174,7 +266,9 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = module;
         scriptRegister(module, scriptMain);
+        keyboardHandlerRegister(onKey);
     } else if (reason == DLL_PROCESS_DETACH) {
+        keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
     }
     return TRUE;
